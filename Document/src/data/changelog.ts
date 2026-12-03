@@ -12,6 +12,16 @@ export interface ChangelogEntry {
  */
 export const changelog: ChangelogEntry[] = [
   {
+    version: "28.55.15",
+    date: "2026-12-03",
+    title: "Process lock file removed from instance listings on every surface",
+    changes: [
+      "Instance Listing Lock Isolation: getInstanceInfo() now hides axiodb.pid.lock, closing the gap left by the 28.54.14 fix so the lock file no longer appears as a phantom database in the HTTP dashboard stats tree and system info endpoints and their TCP GET_DASHBOARD_STATS / GET_SYSTEM_INFO equivalents",
+      "Root Scan Consolidation: getDatabaseList() and getInstanceInfo() share the existing isReservedDatabaseName() guard instead of two divergent inline filters, which also makes the reserved-name comparison case-insensitive",
+      "Regression Coverage: The crud suite asserts that instance database listings contain no .lock entry, under both Node and Bun runners",
+    ],
+  },
+  {
     version: "28.54.14",
     date: "2026-11-23",
     title: "Vector similarity search across CLI & Electron Control GUI, dual-protocol bulk ingestion, and search worker pooling",
