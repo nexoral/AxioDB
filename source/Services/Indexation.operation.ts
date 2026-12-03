@@ -24,7 +24,7 @@ import createAxioDBControlServer from "../server/config/server";
 import { DatabaseMap } from "../config/Interfaces/Operation/database.operation.interface";
 import createAxioDBTCPServer from "../tcp/config/server";
 import AuthSeeder from "./Auth/AuthSeeder.service";
-import { RESERVED_DB_NAME } from "../config/Keys/Permissions";
+import { isReservedDatabaseName } from "../config/Keys/Permissions";
 import LoginRateLimiter from "./Auth/LoginRateLimiter.service";
 import Logger from "../Helper/Logger.helper";
 import { InMemoryCache } from "../Memory/memory.operation";
@@ -384,9 +384,9 @@ export class AxioDB {
     // check if all data is returned
     if ("data" in totalDatabases && "data" in totalSize) {
       const databasesList = totalDatabases.data as string[];
-      // Hide the reserved RBAC "config" database from user-facing database listings
+      // Hide the reserved RBAC "config" database and the process lock file from user-facing listings
       const visibleDatabases: string[] = databasesList.filter(
-        (db: string) => db.toLowerCase() !== RESERVED_DB_NAME,
+        (db: string) => !isReservedDatabaseName(db),
       );
       const FinalDatabaseInfo: FinalDatabaseInfo = {
         CurrentPath: this.RootName,
@@ -417,7 +417,7 @@ export class AxioDB {
     if ("data" in totalDatabases) {
       const databasesList = totalDatabases.data as string[];
       const visibleDatabases: string[] = databasesList.filter(
-        (db: string) => db.toLowerCase() !== RESERVED_DB_NAME && db !== General.PID_Lock_File && !db.endsWith(".lock"),
+        (db: string) => !isReservedDatabaseName(db),
       );
       const FinalDatabaseInfo: FinalDatabaseInfo = {
         CurrentPath: this.RootName,

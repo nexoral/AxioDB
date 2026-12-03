@@ -1,7 +1,7 @@
 # AxioDB — Master Knowledge Base
 
 > **Target Audience:** AxioDB Dev Team, Vector-Less RAG Pipelines, Autonomous AI Agents, and Production Engineers.  
-> **Package Version:** `28.54.13` | **License:** MIT | **Runtime:** Node.js `>= 22.0.0`, Bun `>= 1.4.0`, Deno `>= 2.9.6`, Electron.  
+> **Package Version:** `28.55.15` | **License:** MIT | **Runtime:** Node.js `>= 22.0.0`, Bun `>= 1.4.0`, Deno `>= 2.9.6`, Electron.  
 > **Official Distribution:** [npm: axiodb](https://www.npmjs.com/package/axiodb) | [GitHub: nexoral/AxioDB](https://github.com/nexoral/AxioDB) | [Docs: axiodb.in](https://axiodb.in)  
 > **Purpose:** Single complete source of truth. Contains all architectures, constants, APIs, schemas, protocols, tools, endpoints, troubleshooting playbooks, and design patterns.
 
