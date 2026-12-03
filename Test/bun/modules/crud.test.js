@@ -1028,6 +1028,16 @@ class CRUDTests extends TestRunner {
 
     // Directory Lock Tests
     await this.describe('Directory PID Lock', async () => {
+      await this.test('Lock file is excluded from instance database listings', async () => {
+        const info = await this.dbInstance.getInstanceInfo();
+        const listed = info.data.ListOfDatabases;
+        assert.includes(listed, 'TestDatabase', 'real database should be listed');
+        assert.ok(
+          !listed.some((name) => name.endsWith('.lock')),
+          `lock file must not be listed as a database, got: ${JSON.stringify(listed)}`
+        );
+      });
+
       await this.test('Active PID lock prevents another process from opening same database directory', async () => {
         const script = `
           const { AxioDB } = require('./axiodb.js');
