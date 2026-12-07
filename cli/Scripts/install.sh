@@ -122,7 +122,8 @@ case "$OS" in
     *) echo -e "  ${RED}✖ Unsupported OS: $OS${NC}"; exit 1 ;;
 esac
 
-VERSION=$(curl -fsSL "https://api.github.com/repos/$REPO/releases/latest" | grep '"tag_name"' | sed -E 's/.*"cli-v([^"]+)".*/\1/')
+TAG_NAME=$(curl -fsSL "https://api.github.com/repos/$REPO/releases/latest" | grep '"tag_name"' | sed -E 's/.*"tag_name": *"([^"]+)".*/\1/')
+VERSION="${TAG_NAME#*-v}"
 if [ -z "$VERSION" ]; then
     echo -e "  ${RED}✖ Failed to resolve latest version from GitHub${NC}"
     exit 1
@@ -223,8 +224,8 @@ install_cli() {
     panel_top "Installing AxioDB CLI (v${VERSION})" "Suggestions for CLI"
 
     DOWNLOAD_FILE="${BINARY_NAME}_${OS}_${ARCH}"
-    DOWNLOAD_URL="https://github.com/$REPO/releases/download/cli-v${VERSION}/${DOWNLOAD_FILE}"
-    CHECKSUM_URL="https://github.com/$REPO/releases/download/cli-v${VERSION}/checksums.txt"
+    DOWNLOAD_URL="https://github.com/$REPO/releases/download/${TAG_NAME}/${DOWNLOAD_FILE}"
+    CHECKSUM_URL="https://github.com/$REPO/releases/download/${TAG_NAME}/checksums.txt"
 
     TMP_DIR=$(mktemp -d)
     cd "$TMP_DIR"
@@ -368,7 +369,7 @@ install_gui() {
         exit 1
     fi
 
-    DOWNLOAD_URL="https://github.com/$REPO/releases/download/cli-v${VERSION}/${GUI_FILE}"
+    DOWNLOAD_URL="https://github.com/$REPO/releases/download/${TAG_NAME}/${GUI_FILE}"
     start_spinner "Downloading package (${GUI_FILE})..." "${TMP_DIR}/${GUI_FILE}"
 
     if ! curl -fsSL -o "$GUI_FILE" "$DOWNLOAD_URL"; then
@@ -382,7 +383,7 @@ install_gui() {
     panel_row "✔ Download complete (${GUI_FILE})" "> Visualizer:     Documents & indexes"
 
     start_spinner "Verifying SHA-256 cryptographic checksum..."
-    GUI_CHECKSUM_URL="https://github.com/$REPO/releases/download/cli-v${VERSION}/gui_checksums.txt"
+    GUI_CHECKSUM_URL="https://github.com/$REPO/releases/download/${TAG_NAME}/gui_checksums.txt"
     if curl -fsSL -o "gui_checksums.txt" "$GUI_CHECKSUM_URL" 2>/dev/null; then
         EXPECTED_CHECKSUM=$(tr ' ' '.' < gui_checksums.txt | grep "$GUI_FILE" | cut -c1-64)
         if [ -n "$EXPECTED_CHECKSUM" ]; then

@@ -1,6 +1,7 @@
 {
   "appId": "com.axiodb.control",
   "productName": "AxioDB Control",
+  "electronLanguages": ["en-US"],
   "copyright": "Copyright © 2026 Ankan Saha",
   "directories": {
     "output": "release",
@@ -29,7 +30,9 @@
     "synopsis": "Desktop GUI management client for AxioDB",
     "description": "Next-generation desktop interface for managing AxioDB databases, collections, documents, queries, and monitoring.",
     "desktop": {
-      "StartupWMClass": "AxioDB Control"
+      "entry": {
+        "StartupWMClass": "AxioDB Control"
+      }
     }
   },
   "win": {

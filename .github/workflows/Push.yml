@@ -547,7 +547,7 @@ jobs:
       - name: Check if release should be created
         id: check
         run: |
-          TAG="cli-v${{ steps.version.outputs.version }}"
+          TAG="axiodb-v${{ steps.version.outputs.version }}"
           NEW_VERSION="${{ steps.version.outputs.version }}"
 
           # Check if this exact tag already exists
@@ -559,7 +559,7 @@ jobs:
 
           # Get the latest CLI release tag
           LATEST_TAG=$(gh release list --limit 1000 --json tagName,createdAt \
-            --jq 'sort_by(.createdAt) | reverse | .[].tagName' | grep '^cli-v' | head -1 || echo "")
+            --jq 'sort_by(.createdAt) | reverse | .[].tagName' | grep -E '^(axiodb-v|cli-v)' | head -1 || echo "")
 
           if [ -z "$LATEST_TAG" ]; then
             echo "No previous CLI release found, will create first release"
@@ -567,7 +567,7 @@ jobs:
             exit 0
           fi
 
-          LATEST_VERSION="${LATEST_TAG#cli-v}"
+          LATEST_VERSION="${LATEST_TAG#*-v}"
 
           # Compare versions
           ver_gt() {
@@ -672,7 +672,7 @@ jobs:
       - name: Create GitHub Release
         if: steps.check.outputs.exists == 'false'
         run: |
-          TAG="cli-v${{ steps.version.outputs.version }}"
+          TAG="axiodb-v${{ steps.version.outputs.version }}"
           VERSION="${{ steps.version.outputs.version }}"
 
           BODY=$(cat << 'RELEASEBODY'
@@ -817,7 +817,7 @@ jobs:
         if: steps.check.outputs.exists == 'false'
         run: |
           release_tags=($(gh release list --limit 1000 --json tagName,createdAt \
-            --jq 'sort_by(.createdAt) | reverse | .[].tagName' | grep '^cli-v' || true))
+            --jq 'sort_by(.createdAt) | reverse | .[].tagName' | grep -E '^(axiodb-v|cli-v)' || true))
           if [ ${#release_tags[@]} -gt 2 ]; then
             for ((i = 2; i < ${#release_tags[@]}; i++)); do
               old_tag=${release_tags[i]}
