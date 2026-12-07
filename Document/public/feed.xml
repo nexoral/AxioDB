@@ -5,12 +5,12 @@
     <link>https://axiodb.in/changelog</link>
     <description>Release notes and version history for AxioDB: Embedded Database for AI Agents (verified on Node.js, Bun &amp; Deno).</description>
     <language>en</language>
-    <lastBuildDate>Thu, 03 Dec 2026 05:02:53 GMT</lastBuildDate>
+    <lastBuildDate>Mon, 07 Dec 2026 09:09:47 GMT</lastBuildDate>
     <atom:link href="https://axiodb.in/feed.xml" rel="self" type="application/rss+xml" />
     <item>
-      <title>AxioDB v28.55.15 — Process lock file removed from instance listings on every surface</title>
+      <title>AxioDB v28.56.16 — Process lock file removed from instance listings on every surface</title>
       <link>https://axiodb.in/changelog</link>
-      <guid isPermaLink="false">axiodb-28.55.15</guid>
+      <guid isPermaLink="false">axiodb-28.56.16</guid>
       <pubDate>Thu, 03 Dec 2026 00:00:00 GMT</pubDate>
       <description>Instance Listing Lock Isolation: getInstanceInfo() now hides axiodb.pid.lock, closing the gap left by the 28.54.14 fix so the lock file no longer appears as a phantom database in the HTTP dashboard stats tree and system info endpoints and their TCP GET_DASHBOARD_STATS / GET_SYSTEM_INFO equivalents | Root Scan Consolidation: getDatabaseList() and getInstanceInfo() share the existing isReservedDatabaseName() guard instead of two divergent inline filters, which also makes the reserved-name comparison case-insensitive | Regression Coverage: The crud suite asserts that instance database listings contain no .lock entry, under both Node and Bun runners</description>
     </item>
