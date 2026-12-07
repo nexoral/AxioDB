@@ -102,7 +102,8 @@ $ARCH = Get-SystemArchitecture
 
 try {
     $release = Invoke-RestMethod -Uri "https://api.github.com/repos/$REPO/releases/latest"
-    $VERSION = ($release.tag_name -replace '^cli-v', '')
+    $TAG_NAME = $release.tag_name
+    $VERSION = ($TAG_NAME -replace '^(axiodb-|cli-)?v', '')
 } catch {
     Write-Host "  ✖ Failed to resolve latest version from GitHub" -ForegroundColor Red
     exit 1
@@ -165,8 +166,8 @@ function Install-CLI {
     Print-PanelTop "Installing AxioDB CLI (v$VERSION)" "Suggestions for CLI"
 
     $DOWNLOAD_FILE = "axiodb_windows_${ARCH}.exe"
-    $DOWNLOAD_URL = "https://github.com/$REPO/releases/download/cli-v${VERSION}/${DOWNLOAD_FILE}"
-    $CHECKSUM_URL = "https://github.com/$REPO/releases/download/cli-v${VERSION}/checksums.txt"
+    $DOWNLOAD_URL = "https://github.com/$REPO/releases/download/${TAG_NAME}/${DOWNLOAD_FILE}"
+    $CHECKSUM_URL = "https://github.com/$REPO/releases/download/${TAG_NAME}/checksums.txt"
 
     try {
         if (-not (Test-Path $CLI_INSTALL_DIR)) {
@@ -280,7 +281,7 @@ function Install-GUI {
 
     Invoke-SpinnerAnimation "Verifying SHA-256 cryptographic checksum..." {
         try {
-            $GUI_CHECKSUM_URL = "https://github.com/$REPO/releases/download/cli-v${VERSION}/gui_checksums.txt"
+            $GUI_CHECKSUM_URL = "https://github.com/$REPO/releases/download/${TAG_NAME}/gui_checksums.txt"
             $CHECKSUM_FILE = Join-Path $env:TEMP "gui_checksums.txt"
             Invoke-WebRequest -Uri $GUI_CHECKSUM_URL -OutFile $CHECKSUM_FILE -UseBasicParsing
             $checksumContent = Get-Content $CHECKSUM_FILE
