@@ -12,7 +12,7 @@ export interface ChangelogEntry {
  */
 export const changelog: ChangelogEntry[] = [
   {
-    version: "28.56.16",
+    version: "28.56.17",
     date: "2026-12-03",
     title: "Process lock file removed from instance listings on every surface",
     changes: [
