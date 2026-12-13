@@ -12,6 +12,17 @@ export interface ChangelogEntry {
  */
 export const changelog: ChangelogEntry[] = [
   {
+    version: "28.56.18",
+    date: "2026-12-14",
+    title: "Socket.dev supply-chain hardening: zero child_process imports, unminified npm bundle, and Resend quota fix",
+    changes: [
+      "Removed Shell Access (child_process): Dropped WorkerProcess (spawn) from FolderManager.GetDirectorySize(), eliminating the only child_process import in the published axiodb.js bundle and resolving Socket.dev's yellow Shell access supply-chain risk alert",
+      "Faster Cross-Platform Directory Sizing: Replaced sequential fs.stat traversal in calculateDirectorySizeRecursively() with readdir({ withFileTypes: true }) and bounded Promise.all batches of 64 for consistent Node/Bun/Deno/Linux/macOS/Windows performance without spawning du or powershell",
+      "Unminified npm Bundle: Removed --minify from the tsup build script so axiodb.js ships readable JS (648.30 KB), clearing Socket.dev's Minified code alert and improving stack traces with negligible startup impact",
+      "Email Worker Resend Error Handling: Fixed sendReplyEmail() in Email/ to inspect Resend's { error } response and increment the daily KV counter only after successful dispatch, with fallback forwarding on send failure",
+    ],
+  },
+  {
     version: "28.56.17",
     date: "2026-12-03",
     title: "Process lock file removed from instance listings on every surface",
