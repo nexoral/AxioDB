@@ -20,7 +20,6 @@ id = "62ec82d867bb4a8c980f4f55af2d9463"
 # Daily AI run limit and Resend send limit
 AI_DAILY_LIMIT = "100"
 RESEND_DAILY_LIMIT = "100"
-# Resend API key (plaintext here is visible in the repo; use
 REPLY_TO_EMAIL = "connect@ankan.in"
 
 # ...
