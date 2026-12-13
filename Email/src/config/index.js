@@ -145,13 +145,18 @@ export default {
     const replyBody = writerVerdict.text || (typeof writerVerdict.html === 'string' ? writerVerdict.html.replace(/<[^>]*>/g, '') : '') || body || '';
     const replySubject = writerVerdict.subject || `Re: ${subject}`;
 
-    await sendReplyEmail(env, {
-      sender,
-      recipient,
-      subject: replySubject,
-      replyBody,
-      resendSends,
-      resendLimit,
-    });
+    try {
+      await sendReplyEmail(env, {
+        sender,
+        recipient,
+        subject: replySubject,
+        replyBody,
+        resendSends,
+        resendLimit,
+      });
+    } catch (error) {
+      console.error('[Step 4: Resend Failure] Falling back to forwarding.', error?.message || error);
+      await forwardToDestination(message, destination, { reason: 'resend-error' });
+    }
   },
 };
