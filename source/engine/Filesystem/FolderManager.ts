@@ -1,6 +1,5 @@
 import FileSystem from "fs/promises";
 import FileSystemSync from "fs";
-import WorkerProcess from "../cli/worker_process";
 import ResponseHelper from "../../Helper/response.helper";
 import Logger from "../../Helper/Logger.helper";
 import {
@@ -12,13 +11,11 @@ export default class FolderManager {
   private readonly fileSystem: typeof FileSystem;
   private readonly fileSystemSync: typeof FileSystemSync;
   private readonly responseHelper: ResponseHelper;
-  private readonly WorkerProcess: WorkerProcess;
 
   constructor() {
     this.fileSystem = FileSystem;
     this.fileSystemSync = FileSystemSync;
     this.responseHelper = new ResponseHelper();
-    this.WorkerProcess = new WorkerProcess();
   }
 
   public async CreateDirectory(
@@ -110,42 +107,7 @@ export default class FolderManager {
         );
       }
 
-      const osType = WorkerProcess.getOS();
-      let size: number;
-
-      if (osType === "windows") {
-        try {
-          const stdout = await this.WorkerProcess.execCommandSafely(
-            "powershell",
-            [
-              "-NoProfile",
-              "-command",
-              "(Get-ChildItem -LiteralPath $args[0] -Recurse -Force | Measure-Object -Property Length -Sum).Sum",
-              "--",
-              path,
-            ],
-          );
-          size = parseInt(stdout, 10) || 0;
-        } catch (cmdError) {
-          Logger.warn(
-            `Windows command failed: ${cmdError}, using fallback method`,
-          );
-          size = await this.calculateDirectorySizeRecursively(path);
-        }
-      } else {
-        try {
-          const stdout = await this.WorkerProcess.execCommandSafely(
-            "du",
-            ["-sb", path],
-          );
-          size = parseInt(stdout.split("\t")[0], 10) || 0;
-        } catch (cmdError) {
-          Logger.warn(
-            `Unix command failed: ${cmdError}, using fallback method`,
-          );
-          size = await this.calculateDirectorySizeRecursively(path);
-        }
-      }
+      const size = await this.calculateDirectorySizeRecursively(path);
       return this.responseHelper.Success(size);
     } catch (err) {
       Logger.error(`Error getting directory size: ${err}`);
@@ -155,32 +117,40 @@ export default class FolderManager {
 
   /**
    * Calculates directory size recursively using Node.js native functions.
-   * This is a fallback method for when command-line tools fail.
    */
   private async calculateDirectorySizeRecursively(
     dirPath: string,
   ): Promise<number> {
     let totalSize = 0;
+    const BATCH_SIZE = 64;
 
     try {
-      const items = await this.fileSystem.readdir(dirPath);
+      const entries = await this.fileSystem.readdir(dirPath, {
+        withFileTypes: true,
+      });
 
-      for (const item of items) {
-        const itemPath = `${dirPath}/${item}`;
+      for (let i = 0; i < entries.length; i += BATCH_SIZE) {
+        const batch = entries.slice(i, i + BATCH_SIZE);
+        const sizes = await Promise.all(
+          batch.map(async (entry) => {
+            const itemPath = `${dirPath}/${entry.name}`;
+            try {
+              if (entry.isDirectory()) {
+                return await this.calculateDirectorySizeRecursively(itemPath);
+              }
+              if (entry.isFile()) {
+                return (await this.fileSystem.stat(itemPath)).size;
+              }
+            } catch (itemError) {
+              Logger.warn(
+                `Skipping item during size calculation: ${itemPath}: ${itemError}`,
+              );
+            }
+            return 0;
+          }),
+        );
 
-        try {
-          const stats = await this.fileSystem.stat(itemPath);
-
-          if (stats.isDirectory()) {
-            totalSize += await this.calculateDirectorySizeRecursively(itemPath);
-          } else if (stats.isFile()) {
-            totalSize += stats.size;
-          }
-        } catch (itemError) {
-          Logger.warn(
-            `Skipping item during size calculation: ${itemPath}: ${itemError}`,
-          );
-        }
+        for (const s of sizes) totalSize += s;
       }
     } catch (error) {
       Logger.warn(

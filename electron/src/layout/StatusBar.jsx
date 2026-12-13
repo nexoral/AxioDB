@@ -68,7 +68,7 @@ const StatusBar = () => {
             <span className="text-slate-300">|</span>
           </>
         )}
-        <span className="text-slate-400 font-sans">AxioDB Control v28.56.17</span>
+        <span className="text-slate-400 font-sans">AxioDB Control v28.56.18</span>
       </div>
     </footer>
   );
