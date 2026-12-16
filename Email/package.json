@@ -12,6 +12,6 @@
   "type": "module",
   "dependencies": {
     "postal-mime": "^4.0.5",
-    "resend": "^4.0.0"
+    "resend": "^5.0.0"
   }
 }
