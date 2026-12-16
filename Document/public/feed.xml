@@ -5,7 +5,7 @@
     <link>https://axiodb.in/changelog</link>
     <description>Release notes and version history for AxioDB: Embedded Database for AI Agents (verified on Node.js, Bun &amp; Deno).</description>
     <language>en</language>
-    <lastBuildDate>Wed, 16 Dec 2026 09:03:58 GMT</lastBuildDate>
+    <lastBuildDate>Wed, 16 Dec 2026 09:14:05 GMT</lastBuildDate>
     <atom:link href="https://axiodb.in/feed.xml" rel="self" type="application/rss+xml" />
     <item>
       <title>AxioDB v28.56.18 — Socket.dev supply-chain hardening: zero child_process imports, unminified npm bundle, and Resend quota fix</title>
