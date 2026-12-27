@@ -6,7 +6,7 @@
       "type": "skill-md",
       "description": "Use AxioDB, an embedded database for AI agents with advanced queries, vector search, and zero native dependencies.",
       "url": "https://axiodb.in/.well-known/agent-skills/axiodb/SKILL.md",
-      "digest": "sha256:9c8306d5576d8d67159deb4b9a41a9ace9f034125350f4b48fffea02e9a12d57",
+      "digest": "sha256:8017b443f642bb025ac0ab745f55624798eef0afed6f9e535dfbfbbe5e689c33",
       "license": "MIT",
       "homepage": "https://axiodb.in"
     }

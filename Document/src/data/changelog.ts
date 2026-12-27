@@ -12,7 +12,7 @@ export interface ChangelogEntry {
  */
 export const changelog: ChangelogEntry[] = [
   {
-    version: "28.56.18",
+    version: "28.58.1",
     date: "2026-12-14",
     title: "Socket.dev supply-chain hardening: zero child_process imports, unminified npm bundle, and Resend quota fix",
     changes: [
