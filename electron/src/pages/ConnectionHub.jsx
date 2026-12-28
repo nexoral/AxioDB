@@ -444,7 +444,7 @@ const ConnectionHub = ({ onConnected, onForcePasswordChange }) => {
                       name="protocol"
                       value={formData.protocol}
                       onChange={handleChange}
-                      className="w-full px-3.5 py-2.5 rounded-lg bg-white border border-slate-300 text-slate-900 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20 cursor-pointer"
+                      className="app-select w-full px-3.5 py-2.5 rounded-lg bg-white border border-slate-300 text-slate-900 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20 cursor-pointer"
                     >
                       <option value="http">HTTP</option>
                       <option value="tcp">TCP</option>
