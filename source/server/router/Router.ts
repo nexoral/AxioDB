@@ -4,9 +4,8 @@ import buildResponse, {
   ResponseBuilder,
 } from "../helper/responseBuilder.helper";
 import { StatusCodes } from "../../config/Keys/StatusCode";
-import path from "node:path";
-import { readFile } from "node:fs/promises";
 import { AxioDB } from "../../Services/Indexation.operation";
+import { getAxioDBPackageInfo } from "../../Helper/PackageInfo.helper";
 
 import dbRouter from "./Routers/DB.routes";
 import collectionRouter from "./Routers/Collection.routes";
@@ -22,36 +21,8 @@ import { requireAuth, requireFreshPassword } from "../middleware/auth.middleware
 import { requirePermission } from "../middleware/permission.middleware";
 import { PERMISSIONS } from "../../config/Keys/Permissions";
 
-type PackageInterface = {
-  name: string;
-  version: number;
-  author: string;
-  license: string;
-};
-
 interface RouterOptions {
   AxioDBInstance: AxioDB;
-}
-
-async function getPackageInfo(): Promise<PackageInterface> {
-  const packagePaths = [
-    path.resolve(__dirname, "../../../package.json"),
-    path.resolve(process.cwd(), "package.json"),
-  ];
-  for (const pkgPath of packagePaths) {
-    try {
-      const content = await readFile(pkgPath, "utf-8");
-      return JSON.parse(content) as PackageInterface;
-    } catch {
-      continue;
-    }
-  }
-  return {
-    name: "axiodb",
-    version: 0,
-    author: "Ankan Saha",
-    license: "MIT",
-  };
 }
 
 export default async function mainRouter(
@@ -61,7 +32,7 @@ export default async function mainRouter(
   const { AxioDBInstance } = options;
 
   router.get("/info", async () => {
-    const PackageFile = await getPackageInfo();
+    const PackageFile = await getAxioDBPackageInfo();
     const Reply: ResponseBuilder = buildResponse(
       StatusCodes.OK,
       "AxioDB Information",
