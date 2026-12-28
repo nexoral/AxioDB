@@ -44,8 +44,8 @@ const formatServiceName = (name) => {
 
 const DetailRow = ({ label, value, mono = false, loading = false }) => (
   <div className='flex items-center justify-between gap-4 px-4 py-2.5'>
-    <dt className='shrink-0 text-xs text-slate-500 font-sans'>{label}</dt>
-    <dd className={`min-w-0 truncate text-xs font-medium text-slate-800 ${mono ? 'font-mono' : ''}`}>
+    <dt className='shrink-0 text-sm text-slate-500 font-sans'>{label}</dt>
+    <dd className={`min-w-0 truncate text-sm font-medium text-slate-800 ${mono ? 'font-mono' : ''}`}>
       {loading ? <Skeleton className='h-3.5 w-16' /> : (value ?? '—')}
     </dd>
   </div>
@@ -130,12 +130,12 @@ const Dashboard = () => {
         <header className='mb-6 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between'>
           <div>
             <h1 className='text-2xl font-bold tracking-tight text-slate-900'>Server Performance & Metrics</h1>
-            <p className='mt-0.5 text-xs text-slate-500'>
+            <p className='mt-0.5 text-sm text-slate-500'>
               Real-time telemetry, runtime diagnostics, and memory ceiling for this AxioDB HTTP instance.
             </p>
           </div>
           {lastRefreshed && (
-            <div className='flex items-center gap-2 text-xs text-slate-400 font-mono'>
+            <div className='flex items-center gap-2 text-sm text-slate-400 font-mono'>
               <span className='h-2 w-2 rounded-full bg-emerald-500 animate-pulse' />
               <span>Live · Updated {lastRefreshed.toLocaleTimeString()}</span>
             </div>
@@ -216,7 +216,7 @@ const Dashboard = () => {
             />
             <div className='divide-y divide-slate-100 p-2'>
               {services.length === 0 ? (
-                <div className='p-4 text-xs text-slate-400 font-mono'>Loading service telemetry...</div>
+                <div className='p-4 text-sm text-slate-400 font-mono'>Loading service telemetry...</div>
               ) : (
                 services.map((service) => (
                   <div key={service.name} className='flex items-center justify-between px-3 py-2.5'>
@@ -225,14 +225,14 @@ const Dashboard = () => {
                         className={`h-2 w-2 rounded-full ${service.running ? 'bg-emerald-500' : 'bg-slate-300'}`}
                       />
                       <div>
-                        <p className='text-xs font-semibold text-slate-800'>
+                        <p className='text-sm font-semibold text-slate-800'>
                           {formatServiceName(service.name)}
                         </p>
-                        {service.note && <p className='text-[10px] text-slate-400'>{service.note}</p>}
+                        {service.note && <p className='text-sm text-slate-400'>{service.note}</p>}
                       </div>
                     </div>
                     <div className='flex items-center gap-2'>
-                      <span className='font-mono text-[11px] text-slate-400'>:{service.port}</span>
+                      <span className='font-mono text-sm text-slate-400'>:{service.port}</span>
                       <Badge tone={service.running ? 'brand' : 'neutral'}>
                         {service.running ? 'Running' : 'Not enabled'}
                       </Badge>
@@ -282,8 +282,8 @@ const Dashboard = () => {
             </dl>
             {instance.path && (
               <div className='border-t border-slate-100 px-4 py-2.5 bg-slate-50/50 rounded-b-xl'>
-                <p className='text-[10px] font-semibold text-slate-400 uppercase tracking-wider font-mono'>Data Directory</p>
-                <p className='mt-0.5 truncate font-mono text-[11px] text-slate-600' title={instance.path}>
+                <p className='text-sm font-semibold text-slate-400 uppercase tracking-wider font-mono'>Data Directory</p>
+                <p className='mt-0.5 truncate font-mono text-sm text-slate-600' title={instance.path}>
                   {instance.path}
                 </p>
               </div>

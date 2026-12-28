@@ -285,13 +285,13 @@ const ConnectionHub = ({ onConnected, onForcePasswordChange }) => {
   return (
     <div className="flex-1 flex overflow-hidden bg-slate-50 font-sans select-none">
       {/* Left Sidebar: Saved Connections */}
-      <aside className="w-80 border-r border-slate-200 bg-white flex flex-col justify-between shrink-0">
+      <aside className="w-72 min-w-64 border-r border-slate-200 bg-slate-50 flex flex-col shrink-0">
         <div className="p-4 border-b border-slate-200">
           <div className="flex items-center justify-between">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+            <h2 className="text-sm font-medium text-slate-700">
               Saved Connections
             </h2>
-            <span className="text-[11px] font-mono text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full border border-slate-200">
+            <span className="text-xs font-mono text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full border border-slate-200">
               {savedConnections.length}
             </span>
           </div>
@@ -305,65 +305,69 @@ const ConnectionHub = ({ onConnected, onForcePasswordChange }) => {
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M13 10V3L4 14h7v7l9-11h-7z" />
                 </svg>
               </div>
-              <p className="text-xs text-slate-600 font-medium">No saved connections yet</p>
-              <p className="text-[11px] text-slate-400 mt-1 leading-relaxed">
+              <p className="text-sm text-slate-600 font-medium">No saved connections yet</p>
+              <p className="text-xs text-slate-400 mt-1 leading-relaxed">
                 Connections you save will appear here for 1-click access.
               </p>
             </div>
           ) : (
             savedConnections.map((conn) => (
-              <div
-                key={conn.id}
-                onClick={() => handleSelectSaved(conn)}
-                className="group relative p-3 rounded-xl bg-slate-50 border border-slate-200 hover:border-emerald-500/80 hover:bg-white transition-all cursor-pointer shadow-2xs"
-              >
+              <div key={conn.id} className="group relative rounded-xl bg-white border border-slate-200 p-3.5 hover:border-brand-500/60 transition-colors">
                 <div className="flex items-start justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleSelectSaved(conn)}
+                    className="min-w-0 flex-1 rounded text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
+                    aria-label={`Use saved connection ${conn.name} at ${conn.host}:${conn.port}`}
+                  >
                   <div className="min-w-0">
-                    <p className="text-xs font-bold text-slate-800 truncate group-hover:text-emerald-700 transition-colors">
+                    <p className="text-sm font-medium text-slate-800 truncate group-hover:text-brand-700 transition-colors">
                       {conn.name}
                     </p>
                     <div className="flex items-center gap-1.5 mt-0.5">
-                      <p className="text-[11px] font-mono text-slate-500 truncate">
+                      <p className="text-xs font-mono text-slate-500 truncate">
                         {conn.protocol === "tcp" && conn.tls ? "tcp+tls" : conn.protocol}://{conn.host}:{conn.port}
                       </p>
                       {conn.protocol === "tcp" ? (
-                        <span className={`text-[9px] font-mono px-1 rounded font-semibold ${conn.tls ? "bg-emerald-100 text-emerald-800" : "bg-cyan-100 text-cyan-800"}`}>
+                        <span className={`text-[11px] font-mono px-1 rounded font-semibold ${conn.tls ? "bg-emerald-100 text-emerald-800" : "bg-cyan-100 text-cyan-800"}`}>
                           {conn.tls ? "TLS" : "TCP"}
                         </span>
                       ) : (
-                        <span className="text-[9px] font-mono px-1 rounded font-semibold bg-blue-100 text-blue-800">
+                        <span className="text-[11px] font-mono px-1 rounded font-semibold bg-blue-100 text-blue-800">
                           HTTP
                         </span>
                       )}
                       {conn.noAuth && (
-                        <span className="text-[9px] font-mono px-1 rounded font-semibold bg-amber-100 text-amber-800">
+                        <span className="text-[11px] font-mono px-1 rounded font-semibold bg-amber-100 text-amber-800">
                           NO AUTH
                         </span>
                       )}
                     </div>
                     {conn.noAuth ? (
-                      <p className="text-[10px] text-slate-400 mt-1 italic font-mono">No authentication</p>
+                      <p className="text-xs text-slate-400 mt-1 italic font-mono">No authentication</p>
                     ) : (
                       <>
-                        <p className="text-[10px] text-slate-400 mt-1">User: {conn.username || "admin"}</p>
+                        <p className="text-xs text-slate-400 mt-1">User: {conn.username || "admin"}</p>
                         {conn.password ? (
                           <div className="flex items-center gap-1 mt-1">
                             <svg className="w-3 h-3 text-emerald-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-7H2v7a2 2 0 002 2zM10 11V7a2 2 0 012-2h2a2 2 0 012 2v4m-6 0h6m-6 0l1.5-1.5" />
                             </svg>
-                            <span className="text-[10px] text-emerald-600 font-medium">Password saved</span>
+                            <span className="text-xs text-emerald-600 font-medium">Password saved</span>
                           </div>
                         ) : null}
                       </>
                     )}
                   </div>
+                  </button>
                   <button
+                    type="button"
                     onClick={(e) => {
-                      e.stopPropagation();
                       deleteSavedConnection(conn.id);
                     }}
-                    className="opacity-0 group-hover:opacity-100 p-1 rounded text-slate-400 hover:text-red-600 hover:bg-red-50 transition-all"
+                    className="rounded p-1 text-slate-400 opacity-70 transition-colors hover:bg-red-50 hover:text-red-600 group-hover:opacity-100 focus:opacity-100"
                     title="Delete saved connection"
+                    aria-label={`Delete saved connection ${conn.name}`}
                   >
                     <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
@@ -377,30 +381,23 @@ const ConnectionHub = ({ onConnected, onForcePasswordChange }) => {
       </aside>
 
       {/* Main Connection Form Panel */}
-      <main className="flex-1 overflow-y-auto p-6 md:p-8 lg:p-10 bg-slate-50 flex flex-col">
-        <div className="w-full flex-1 flex flex-col">
+      <main className="min-w-0 flex-1 overflow-y-auto bg-slate-50 px-6 py-7 md:px-8">
+        <div className="mx-auto w-full max-w-4xl">
           {/* Card Header */}
-          <div className="mb-4 flex items-center justify-between">
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-3">
-              <div className="h-12 w-12 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center p-2 shadow-xs">
+              <div className="h-12 w-12 rounded-2xl bg-brand-50 border border-brand-200 flex items-center justify-center p-2">
                 <img src={axioLogo} alt="AxioDB Logo" className="h-full w-full object-contain" />
               </div>
               <div>
-                <h1 className="text-xl font-bold tracking-tight text-slate-900">Connect to AxioDB</h1>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  {formData.protocol === "tcp"
-                    ? "Connect via TCP remote protocol to manage your databases and collections"
-                    : "Connect via HTTP to manage your databases and collections"}
-                </p>
+                <h1 className="text-lg font-semibold tracking-tight text-slate-900">Connect to AxioDB</h1>
+                <p className="text-sm text-slate-500 mt-0.5">Configure the server endpoint and credentials.</p>
               </div>
             </div>
-            <span className="text-[10px] uppercase font-mono px-2.5 py-1 rounded-md bg-white border border-slate-200 text-slate-600 shadow-2xs">
-              Default Port: {formData.protocol === "tcp" ? "27019" : "27018"}
-            </span>
           </div>
 
           {/* Form Box */}
-          <div className="rounded-2xl bg-white border border-slate-200 p-6 md:p-8 shadow-sm flex-1 flex flex-col justify-between relative overflow-hidden">
+          <div className="rounded-2xl bg-white border border-slate-200 p-6 md:p-8 shadow-sm relative">
             {/* Animated Connecting Overlay */}
             <AnimatePresence>
               {isConnecting && (
@@ -408,45 +405,46 @@ const ConnectionHub = ({ onConnected, onForcePasswordChange }) => {
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
                   exit={{ opacity: 0 }}
-                  className="absolute inset-0 bg-white/95 z-20 flex flex-col items-center justify-center p-6 backdrop-blur-xs"
+                  className="absolute inset-0 z-20 flex flex-col items-center justify-center rounded-2xl bg-white/95 p-6"
                 >
-                  <div className="relative mb-6">
-                    <div className="h-24 w-24 rounded-full border border-emerald-500/20 animate-ping absolute inset-0" />
-                    <div className="h-24 w-24 rounded-full border border-emerald-500/40 animate-pulseGlow" />
-                    <div className="absolute inset-0 flex items-center justify-center">
-                      <img src={axioLogo} alt="AxioDB" className="h-10 w-10 rounded-xl animate-bounce" />
+                  <div className="mb-5">
+                    <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-slate-200 bg-white">
+                      <img src={axioLogo} alt="AxioDB" className="h-10 w-10 rounded-lg" />
                     </div>
                   </div>
                   <h3 className="text-base font-bold text-slate-900 tracking-tight">Connecting to AxioDB</h3>
-                  <p className="text-xs font-mono text-emerald-700 mt-2 text-center animate-pulse font-medium">
+                  <p className="text-sm font-mono text-brand-700 mt-2 text-center font-medium">
                     {connectingStep || "Establishing handshake..."}
                   </p>
                 </motion.div>
               )}
             </AnimatePresence>
 
-            <form onSubmit={handleConnect} className="flex-1 flex flex-col justify-between space-y-6">
+            <form onSubmit={handleConnect} className="space-y-6">
               <div className="space-y-4">
                 {/* Nickname & Protocol */}
+                <h2 className="text-xs font-medium uppercase tracking-wide text-slate-500">Connection details</h2>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                   <div className="md:col-span-2">
-                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">Connection Name</label>
+                    <label htmlFor="connection-name" className="block text-sm font-medium text-slate-700 mb-1.5">Connection Name</label>
                     <input
+                      id="connection-name"
                       type="text"
                       name="name"
                       value={formData.name}
                       onChange={handleChange}
                       placeholder="e.g. Local Dev Cluster"
-                      className="w-full px-3.5 py-2.5 rounded-lg bg-white border border-slate-300 text-slate-900 text-xs focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500/25"
+                      className="w-full px-3.5 py-2.5 rounded-lg bg-white border border-slate-300 text-slate-900 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">Protocol</label>
+                    <label htmlFor="connection-protocol" className="block text-sm font-medium text-slate-700 mb-1.5">Protocol</label>
                     <select
+                      id="connection-protocol"
                       name="protocol"
                       value={formData.protocol}
                       onChange={handleChange}
-                      className="w-full px-3.5 py-2.5 rounded-lg bg-white border border-slate-300 text-slate-900 text-xs focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500/25 cursor-pointer"
+                      className="w-full px-3.5 py-2.5 rounded-lg bg-white border border-slate-300 text-slate-900 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20 cursor-pointer"
                     >
                       <option value="http">HTTP</option>
                       <option value="tcp">TCP</option>
@@ -457,27 +455,29 @@ const ConnectionHub = ({ onConnected, onForcePasswordChange }) => {
                 {/* Host & Port */}
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                   <div className="md:col-span-2">
-                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">Host / IP / Domain</label>
+                    <label htmlFor="connection-host" className="block text-sm font-medium text-slate-700 mb-1.5">Host / IP / Domain</label>
                     <input
+                      id="connection-host"
                       type="text"
                       name="host"
                       value={formData.host}
                       onChange={handleChange}
                       placeholder="localhost or 192.168.1.100"
                       required
-                      className="w-full px-3.5 py-2.5 rounded-lg bg-white border border-slate-300 text-slate-900 font-mono text-xs focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500/25"
+                      className="w-full px-3.5 py-2.5 rounded-lg bg-white border border-slate-300 text-slate-900 font-mono text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">Port</label>
+                    <label htmlFor="connection-port" className="block text-sm font-medium text-slate-700 mb-1.5">Port</label>
                     <input
+                      id="connection-port"
                       type="number"
                       name="port"
                       value={formData.port}
                       onChange={handleChange}
                       placeholder="27018"
                       required
-                      className="w-full px-3.5 py-2.5 rounded-lg bg-white border border-slate-300 text-slate-900 font-mono text-xs focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500/25"
+                      className="w-full px-3.5 py-2.5 rounded-lg bg-white border border-slate-300 text-slate-900 font-mono text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
                     />
                   </div>
                 </div>
@@ -485,27 +485,29 @@ const ConnectionHub = ({ onConnected, onForcePasswordChange }) => {
                 {/* TCP Options: TLS & No Authentication */}
                 {formData.protocol === "tcp" && (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <h2 className="col-span-full text-xs font-medium uppercase tracking-wide text-slate-500">TCP transport</h2>
                     <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-between transition-all">
                       <div className="flex items-center gap-2.5">
-                        <div className="h-7 w-7 rounded-md bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                        <div className="h-7 w-7 rounded-md bg-brand-100 text-brand-700 flex items-center justify-center shrink-0">
                           <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-7H2v7a2 2 0 002 2zM10 11V7a2 2 0 012-2h2a2 2 0 012 2v4m-6 0h6m-6 0l1.5-1.5" />
                           </svg>
                         </div>
                         <div>
                           <div className="flex items-center gap-1.5">
-                            <p className="text-xs font-semibold text-slate-800">Enable TLS / SSL</p>
-                            <span className="text-[10px] font-mono text-emerald-700 bg-emerald-100/80 px-1 py-0.2 rounded font-medium">
+                            <p className="text-sm font-semibold text-slate-800">Enable TLS / SSL</p>
+                            <span className="text-xs font-mono text-brand-700 bg-emerald-100/80 px-1 py-0.2 rounded font-medium">
                               Encrypted
                             </span>
                           </div>
-                          <p className="text-[10px] text-slate-500 mt-0.5">
+                          <p className="text-xs text-slate-500 mt-0.5">
                             Connect to AxioDB TCP TLS server (no client certificate required)
                           </p>
                         </div>
                       </div>
                       <label className="relative inline-flex items-center cursor-pointer ml-3">
                         <input
+                          id="connection-tls"
                           type="checkbox"
                           name="tls"
                           checked={formData.tls}
@@ -525,18 +527,19 @@ const ConnectionHub = ({ onConnected, onForcePasswordChange }) => {
                         </div>
                         <div>
                           <div className="flex items-center gap-1.5">
-                            <p className="text-xs font-semibold text-slate-800">No Authentication</p>
-                            <span className="text-[10px] font-mono text-amber-800 bg-amber-100 px-1 py-0.2 rounded font-medium">
+                            <p className="text-sm font-semibold text-slate-800">No Authentication</p>
+                            <span className="text-xs font-mono text-amber-800 bg-amber-100 px-1 py-0.2 rounded font-medium">
                               No Auth
                             </span>
                           </div>
-                          <p className="text-[10px] text-slate-500 mt-0.5">
+                          <p className="text-xs text-slate-500 mt-0.5">
                             Connect without credentials when AxioDB TCP server has no-auth mode enabled
                           </p>
                         </div>
                       </div>
                       <label className="relative inline-flex items-center cursor-pointer ml-3">
                         <input
+                          id="connection-no-auth"
                           type="checkbox"
                           name="noAuth"
                           checked={formData.noAuth}
@@ -552,34 +555,39 @@ const ConnectionHub = ({ onConnected, onForcePasswordChange }) => {
                 {/* Username & Password — hidden if TCP No Auth is enabled */}
                 {!(formData.protocol === "tcp" && formData.noAuth) && (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <h2 className="col-span-full text-xs font-medium uppercase tracking-wide text-slate-500">Credentials</h2>
                     <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1.5">Username</label>
+                      <label htmlFor="connection-username" className="block text-sm font-medium text-slate-700 mb-1.5">Username</label>
                       <input
+                        id="connection-username"
                         type="text"
                         name="username"
                         value={formData.username}
                         onChange={handleChange}
                         placeholder="admin"
                         required
-                        className="w-full px-3.5 py-2.5 rounded-lg bg-white border border-slate-300 text-slate-900 text-xs focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500/25"
+                        className="w-full px-3.5 py-2.5 rounded-lg bg-white border border-slate-300 text-slate-900 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1.5">Password</label>
+                      <label htmlFor="connection-password" className="block text-sm font-medium text-slate-700 mb-1.5">Password</label>
                       <div className="relative">
                         <input
+                          id="connection-password"
                           type={showPassword ? "text" : "password"}
                           name="password"
                           value={formData.password}
                           onChange={handleChange}
                           placeholder="••••••••"
                           required
-                          className="w-full px-3.5 py-2.5 pr-8 rounded-lg bg-white border border-slate-300 text-slate-900 text-xs focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500/25"
+                          className="w-full px-3.5 py-2.5 pr-8 rounded-lg bg-white border border-slate-300 text-slate-900 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
                         />
                         <button
                           type="button"
                           onClick={() => setShowPassword(!showPassword)}
-                          className="absolute right-2.5 top-3 text-slate-400 hover:text-slate-600"
+                          className="absolute right-2 top-2.5 rounded p-1 text-slate-400 hover:text-slate-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+                          aria-label={showPassword ? "Hide password" : "Show password"}
+                          aria-pressed={showPassword}
                         >
                           {showPassword ? (
                             <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -599,13 +607,13 @@ const ConnectionHub = ({ onConnected, onForcePasswordChange }) => {
 
                 {/* Save to Favorites checkbox */}
                 <div className="pt-1">
-                  <label className="flex items-center gap-2 text-xs text-slate-600 cursor-pointer">
+                  <label className="flex items-center gap-2 text-sm text-slate-600 cursor-pointer">
                     <input
                       type="checkbox"
                       name="saveToFavorites"
                       checked={formData.saveToFavorites}
                       onChange={handleChange}
-                      className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                      className="rounded border-slate-300 text-brand-600 focus:ring-brand-500"
                     />
                     <span>Save this connection for future sessions</span>
                   </label>
@@ -614,7 +622,7 @@ const ConnectionHub = ({ onConnected, onForcePasswordChange }) => {
                 {/* Test Result Banner */}
                 {testResult && (
                   <div
-                    className={`p-3 rounded-lg text-xs font-mono flex items-center gap-2 border ${
+                    className={`p-3 rounded-lg text-sm leading-6 flex items-center gap-2 border ${
                       testResult.success
                         ? "bg-emerald-50 border-emerald-200 text-emerald-800"
                         : "bg-red-50 border-red-200 text-red-700"
@@ -627,7 +635,7 @@ const ConnectionHub = ({ onConnected, onForcePasswordChange }) => {
 
                 {/* Error Message */}
                 {connectionError && (
-                  <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs leading-relaxed">
+                  <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm leading-relaxed">
                     {connectionError}
                   </div>
                 )}
@@ -639,7 +647,7 @@ const ConnectionHub = ({ onConnected, onForcePasswordChange }) => {
                   type="button"
                   onClick={handleTestConnection}
                   disabled={isTesting || isConnecting}
-                  className="px-5 py-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 active:scale-[0.98] border border-slate-200 text-slate-700 text-xs font-semibold transition-all disabled:opacity-50 flex items-center gap-1.5"
+                  className="min-h-11 px-5 py-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 active:scale-[0.98] border border-slate-200 text-slate-700 text-sm font-semibold transition-all disabled:opacity-50 flex items-center gap-1.5"
                 >
                   {isTesting ? (
                     <>
@@ -657,7 +665,7 @@ const ConnectionHub = ({ onConnected, onForcePasswordChange }) => {
                 <button
                   type="submit"
                   disabled={isConnecting}
-                  className="px-8 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white text-xs font-bold shadow-sm transition-all flex items-center justify-center gap-2"
+                  className="min-h-11 rounded-lg bg-brand-600 px-8 py-2.5 text-white text-sm font-semibold shadow-sm transition-colors hover:bg-brand-700 flex items-center justify-center gap-2"
                 >
                   <span>Connect</span>
                   <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">

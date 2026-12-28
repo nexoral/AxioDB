@@ -1,5 +1,4 @@
 import React from "react";
-import { motion } from "framer-motion";
 import { useConnectionStore } from "../store/connectionStore";
 import { useAuthStore } from "../store/authStore";
 import { useDbStore } from "../store/dbStore";
@@ -12,19 +11,20 @@ const StatusBar = () => {
   const displayProtocol = protocol === "tcp" && tls ? "tcp+tls" : protocol;
 
   return (
-    <footer className="h-6 w-full bg-slate-100 border-t border-slate-200 flex items-center justify-between px-3 text-[11px] text-slate-600 select-none shrink-0 font-mono">
-      <div className="flex items-center gap-3">
+    <footer className="app-statusbar flex h-7 w-full shrink-0 items-center justify-between border-t border-slate-200/80 bg-slate-50/90 px-3 font-sans text-[11px] text-slate-600 select-none">
+      <div className="flex min-w-0 items-center gap-3">
         <div className="flex items-center gap-1.5">
           <span
-            className={`h-2 w-2 rounded-full transition-all ${
+            className={`h-1.5 w-1.5 shrink-0 rounded-full ${
               isConnected
                 ? isPingAlive
-                  ? "bg-emerald-500 shadow-xs animate-pulseDot"
-                  : "bg-red-500 shadow-xs animate-pulse"
+                  ? "bg-emerald-500"
+                  : "bg-amber-500"
                 : "bg-slate-400"
             }`}
+            aria-hidden="true"
           />
-          <span className="font-medium text-slate-700">
+          <span className="max-w-[260px] truncate font-medium text-slate-700" title={isConnected ? `${displayProtocol}://${host}:${port}` : "Offline"}>
             {isConnected
               ? isPingAlive
                 ? `${displayProtocol}://${host}:${port}`
@@ -36,15 +36,9 @@ const StatusBar = () => {
         {isConnected && pingLatency !== null && isPingAlive && (
           <>
             <span className="text-slate-300">|</span>
-            <motion.span
-              key={pingLatency}
-              initial={{ opacity: 0.5, scale: 0.9 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ duration: 0.25, ease: "easeOut" }}
-              className="text-emerald-700 font-semibold"
-            >
+            <span className="tabular-nums text-slate-500">
               {pingLatency} ms
-            </motion.span>
+            </span>
           </>
         )}
 
@@ -54,14 +48,14 @@ const StatusBar = () => {
             <span>
               db: <span className="text-slate-900 font-semibold">{selectedDatabase}</span>
               {selectedCollection && (
-                <> / coll: <span className="text-emerald-700 font-semibold">{selectedCollection}</span></>
+                <> / coll: <span className="text-brand-700 font-semibold">{selectedCollection}</span></>
               )}
             </span>
           </>
         )}
       </div>
 
-      <div className="flex items-center gap-3">
+      <div className="ml-3 flex shrink-0 items-center gap-3">
         {role && (
           <>
             <span>role: <span className="text-slate-800 font-semibold capitalize">{role}</span></span>

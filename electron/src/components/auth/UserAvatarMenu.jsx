@@ -59,7 +59,7 @@ const UserAvatarMenu = ({ isOpen, onToggle, onClose }) => {
         aria-expanded={isOpen}
         className='flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm font-medium text-ink-300 transition-colors hover:bg-white/10 hover:text-white'
       >
-        <span className='flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-br from-brand-400 to-brand-600 text-xs font-bold uppercase text-white'>
+        <span className='flex h-7 w-7 items-center justify-center rounded-full bg-brand-600 text-xs font-semibold uppercase text-white'>
           {username ? username.charAt(0) : '?'}
         </span>
         <span className='hidden sm:inline'>{username}</span>

@@ -1,9 +1,10 @@
 /* eslint-disable no-unused-vars */
 import React from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
+import { motion } from 'framer-motion'
+import Modal from '../ui/Modal'
+import Button from '../ui/Button'
 
 const SchemaViewModal = ({ isOpen, onClose, schema, collectionName }) => {
-  if (!isOpen) return null
 
   // Function to get a readable type label with appropriate color
   const getTypeLabel = (type) => {
@@ -230,58 +231,8 @@ const SchemaViewModal = ({ isOpen, onClose, schema, collectionName }) => {
   }
 
   return (
-    <AnimatePresence>
-      {isOpen && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          className='fixed inset-0 bg-black bg-opacity-50 overflow-y-auto h-full w-full z-50 flex justify-center items-center backdrop-filter backdrop-blur-sm'
-        >
-          <motion.div
-            initial={{ scale: 0.9, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            exit={{ scale: 0.9, opacity: 0 }}
-            transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-            className='relative bg-ink-50 rounded-xl shadow-2xl max-w-3xl w-full mx-4 max-h-[90vh] flex flex-col overflow-hidden'
-          >
-            <div className='flex justify-between items-center p-6 border-b bg-gradient-to-r from-blue-50 to-indigo-50'>
-              <h3 className='text-xl font-semibold text-ink-900 flex items-center'>
-                <svg
-                  xmlns='http://www.w3.org/2000/svg'
-                  className='h-6 w-6 mr-2 text-brand-700'
-                  viewBox='0 0 20 20'
-                  fill='currentColor'
-                >
-                  <path d='M5 3a2 2 0 00-2 2v2a2 2 0 002 2h2a2 2 0 002-2V5a2 2 0 00-2-2H5zM5 11a2 2 0 00-2 2v2a2 2 0 002 2h2a2 2 0 002-2v-2a2 2 0 00-2-2H5zM11 5a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V5zM11 13a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z' />
-                </svg>
-                <span>Collection Schema</span>
-                <span className='ml-2 text-brand-700 font-normal'>
-                  <span className='mx-1'>·</span> {collectionName}
-                </span>
-              </h3>
-              <button
-                onClick={onClose}
-                className='text-ink-500 hover:text-ink-700 focus:outline-none bg-white rounded-full p-1 hover:bg-ink-100 transition-colors'
-              >
-                <svg
-                  className='h-6 w-6'
-                  fill='none'
-                  viewBox='0 0 24 24'
-                  stroke='currentColor'
-                >
-                  <path
-                    strokeLinecap='round'
-                    strokeLinejoin='round'
-                    strokeWidth='2'
-                    d='M6 18L18 6M6 6l12 12'
-                  />
-                </svg>
-              </button>
-            </div>
-
-            <div className='p-6 overflow-y-auto flex-grow'>
-              <div className='mb-6 bg-blue-50 border-l-4 border-blue-500 p-4 rounded-md text-blue-700 flex items-start'>
+    <Modal isOpen={isOpen} onClose={onClose} title="Collection schema" subtitle={collectionName} size="lg" footer={<Button onClick={onClose}>Done</Button>}>
+              <div className='mb-6 bg-brand-50 border border-brand-100 p-4 rounded-xl text-brand-800 flex items-start'>
                 <svg
                   xmlns='http://www.w3.org/2000/svg'
                   className='h-6 w-6 mr-3 flex-shrink-0 text-blue-500'
@@ -306,7 +257,7 @@ const SchemaViewModal = ({ isOpen, onClose, schema, collectionName }) => {
                 </div>
               </div>
 
-              {Object.keys(schema).length > 0
+              {Object.keys(schema || {}).length > 0
                 ? (
                   <div className='space-y-4'>
                     <div className='flex items-center justify-between mb-2'>
@@ -314,11 +265,11 @@ const SchemaViewModal = ({ isOpen, onClose, schema, collectionName }) => {
                         Schema Fields
                       </h4>
                       <span className='text-sm text-ink-500'>
-                        {Object.keys(schema).length} fields defined
+                        {Object.keys(schema || {}).length} fields defined
                       </span>
                     </div>
 
-                    {Object.entries(schema).map(([fieldName, fieldSchema]) =>
+                    {Object.entries(schema || {}).map(([fieldName, fieldSchema]) =>
                       renderSchemaField(fieldName, fieldSchema)
                     )}
                   </div>
@@ -348,21 +299,7 @@ const SchemaViewModal = ({ isOpen, onClose, schema, collectionName }) => {
                     </p>
                   </div>
                   )}
-            </div>
-
-            <div className='border-t border-ink-200 px-6 py-4 bg-white flex justify-end'>
-              <button
-                type='button'
-                onClick={onClose}
-                className='px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 transition-colors shadow-sm flex items-center'
-              >
-                <span>Close</span>
-              </button>
-            </div>
-          </motion.div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+    </Modal>
   )
 }
 

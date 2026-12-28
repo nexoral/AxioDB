@@ -75,48 +75,21 @@ function createSplashWindow(): BrowserWindow {
     closable: false,
     minimizable: false,
     maximizable: false,
-    backgroundColor: "#f8fafc",
+    backgroundColor: "#f7f7f9",
     skipTaskbar: true,
   });
 
   const html = `<!DOCTYPE html>
-<html>
-<head><meta charset="utf-8">
-<style>
-  body{margin:0;background:#f8fafc;height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif}
-  .logo{display:flex;align-items:center;gap:10px;margin-bottom:26px}
-  .logo-text{font-size:22px;font-weight:700;background:linear-gradient(135deg,#0f172a,#33415a);-webkit-background-clip:text;color:transparent}
-  .balls{display:flex;align-items:flex-end;gap:7px;margin-bottom:18px}
-  .ball{width:14px;height:14px;border-radius:50%;display:inline-block}
-  .ball-0{background:linear-gradient(135deg,#3b82f8,#60a5fa);animation:bounce 0.6s ease-in-out 0ms infinite both}
-  .ball-1{background:linear-gradient(135deg,#10b981,#34d399);animation:bounce 0.6s ease-in-out 100ms infinite both}
-  .ball-2{background:linear-gradient(135deg,#a855f7,#c084fc);animation:bounce 0.6s ease-in-out 200ms infinite both}
-  .ball-3{background:linear-gradient(135deg,#f59e0b,#fbbf24);animation:bounce 0.6s ease-in-out 300ms infinite both}
-  .ball-4{background:linear-gradient(135deg,#ec4899,#f871f3);animation:bounce 0.6s ease-in-out 400ms infinite both}
-  .text{font-size:13px;color:#64748b;font-weight:500}
-  @keyframes bounce{0%,80%,100%{transform:scaleY(0.7);opacity:0.5}50%{transform:scaleY(1);opacity:1}}
-  @keyframes pulseLogo{0%,100%{opacity:0.4}50%{opacity:1}}
-</style>
-</head>
-<body>
-  <div class="logo">
-    <svg width="32" height="32" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <ellipse cx="12" cy="6" rx="8" ry="3" stroke="#10b981" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-      <path d="M4 6v12c0 1.66 3.58 3 8 3s8-1.34 8-3V6" stroke="#10b981" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-      <circle cx="12" cy="18" r="4" fill="#10b981"/>
-    </svg>
-    <span class="logo-text">AxioDB Control</span>
-  </div>
-  <div class="balls">
-    <div class="ball ball-0"></div>
-    <div class="ball ball-1"></div>
-    <div class="ball ball-2"></div>
-    <div class="ball ball-3"></div>
-    <div class="ball ball-4"></div>
-  </div>
-  <div class="text">Booting AxioDB Control…</div>
-</body>
-</html>`;
+<html><head><meta charset="utf-8"><style>
+  *{box-sizing:border-box}body{margin:0;background:#f7f7f9;color:#1d1d25;height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif}
+  .mark{width:56px;height:56px;display:grid;place-items:center;background:#fff;border:1px solid #e3e3e8;border-radius:15px;box-shadow:0 4px 16px #1d1d2508;margin-bottom:20px;color:#0863d7}
+  h1{margin:0;font-size:21px;letter-spacing:-.6px;font-weight:600}p{font-size:12px;color:#6e6e7b;margin:9px 0 24px}
+  .progress{width:96px;height:3px;overflow:hidden;border-radius:3px;background:#e3e3e8}.progress::after{content:'';display:block;width:40%;height:100%;border-radius:3px;background:#0863d7;animation:loading 1.4s ease-in-out infinite}
+  @keyframes loading{from{transform:translateX(-100%)}to{transform:translateX(350%)}}@media(prefers-reduced-motion:reduce){.progress::after{animation:none;width:100%}}
+</style></head><body>
+  <div class="mark"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.66 3.58 3 8 3s8-1.34 8-3V5M4 12c0 1.66 3.58 3 8 3s8-1.34 8-3"/></svg></div>
+  <h1>AxioDB Control</h1><p>Opening your workspace</p><div class="progress" role="progressbar" aria-label="Loading"></div>
+</body></html>`;
 
   splash.loadURL(`data:text/html;charset=utf-8;base64,${Buffer.from(html).toString("base64")}`);
   return splash;
@@ -130,8 +103,13 @@ function createWindow() {
     height: 880,
     minWidth: 1040,
     minHeight: 680,
-    frame: false,
-    backgroundColor: "#f8fafc",
+    frame: process.platform === "darwin",
+    ...(process.platform === "darwin" ? {
+      titleBarStyle: "hiddenInset" as const,
+      trafficLightPosition: { x: 18, y: 19 },
+    } : {}),
+    roundedCorners: true,
+    backgroundColor: "#f7f7f9",
     show: false,
     icon,
     title: "AxioDB Control",
@@ -144,13 +122,11 @@ function createWindow() {
   });
 
   mainWindow.once("ready-to-show", () => {
-    setTimeout(() => {
-      mainWindow?.show();
-      if (splashWindow) {
-        splashWindow.close();
-        splashWindow = null;
-      }
-    }, 500);
+    mainWindow?.show();
+    if (splashWindow) {
+      splashWindow.close();
+      splashWindow = null;
+    }
   });
 
   if (icon) {

@@ -68,9 +68,11 @@ const ControlGui: React.FC = () => {
             AxioDB Control
           </h1>
           <p className="text-lg text-gray-600 leading-relaxed mb-6">
-            A simple desktop way to connect to AxioDB, browse your collections,
-            run queries, and manage documents. Follow the three steps below to
-            get started.
+            Connect to AxioDB, browse your collections, run queries, and manage
+            documents in a focused desktop workspace. The interface includes a
+            database sidebar, consistent dialogs, native macOS window controls,
+            and animations that respect your reduced-motion preference. Follow
+            the three steps below to get started.
           </p>
           <div className="flex flex-wrap gap-3">
             <a

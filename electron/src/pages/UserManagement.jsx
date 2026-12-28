@@ -64,26 +64,26 @@ const UserManagement = () => {
     <div className="flex-1 overflow-y-auto bg-slate-50 p-6 md:p-8">
       <div className="max-w-6xl mx-auto space-y-6">
         {/* Header */}
-        <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-xs flex items-center justify-between">
+        <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-xs flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-4">
-            <div className="h-12 w-12 rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-200 flex items-center justify-center shrink-0">
+            <div className="h-12 w-12 rounded-xl bg-slate-100 text-brand-700 border border-slate-200 flex items-center justify-center shrink-0">
               <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" />
               </svg>
             </div>
             <div>
               <h1 className="text-xl font-bold text-slate-900">User & Access Control</h1>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="text-sm text-slate-500 mt-0.5">
                 Manage database users, RBAC roles, and operational permissions.
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             {canCreateUser && (
               <button
                 type="button"
                 onClick={() => setIsCreateUserOpen(true)}
-                className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg shadow-xs transition-all cursor-pointer flex items-center gap-2"
+                className="px-3.5 py-2 bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold rounded-lg shadow-xs transition-all cursor-pointer flex items-center gap-2"
               >
                 <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
@@ -95,7 +95,7 @@ const UserManagement = () => {
               <button
                 type="button"
                 onClick={() => setIsCreateRoleOpen(true)}
-                className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg transition-all cursor-pointer flex items-center gap-2"
+                className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold rounded-lg transition-all cursor-pointer flex items-center gap-2"
               >
                 <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
@@ -107,7 +107,7 @@ const UserManagement = () => {
         </div>
 
         {error && (
-          <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-3">
+          <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm flex items-center gap-3">
             <svg className="w-5 h-5 shrink-0 text-red-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
             </svg>
@@ -120,17 +120,17 @@ const UserManagement = () => {
           <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <h2 className="text-sm font-bold text-slate-900">Registered Users</h2>
-              <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-xs font-medium">
+              <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-sm font-medium">
                 {users.length}
               </span>
             </div>
           </div>
 
           {isLoading ? (
-            <div className="p-8 text-center text-slate-400 text-xs">Loading users...</div>
+            <div className="p-8 text-center text-slate-400 text-sm">Loading users...</div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
+              <table className="w-full text-left text-sm">
                 <thead>
                   <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase tracking-wider font-semibold">
                     <th className="px-5 py-3">Username</th>
@@ -143,12 +143,12 @@ const UserManagement = () => {
                   {users.map((u) => (
                     <tr key={u.username} className="hover:bg-slate-50/70 transition-colors">
                       <td className="px-5 py-3.5 font-medium text-slate-900 flex items-center gap-2">
-                        <div className="h-7 w-7 rounded-full bg-emerald-100 text-emerald-800 font-bold flex items-center justify-center text-xs">
+                        <div className="h-7 w-7 rounded-full bg-emerald-100 text-emerald-800 font-bold flex items-center justify-center text-sm">
                           {u.username.slice(0, 1).toUpperCase()}
                         </div>
                         <span className="font-mono">{u.username}</span>
                         {u.username === currentUsername && (
-                          <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 text-[10px] font-medium">
+                          <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 text-sm font-medium">
                             You
                           </span>
                         )}
@@ -158,7 +158,7 @@ const UserManagement = () => {
                           <select
                             value={u.role}
                             onChange={(e) => handleRoleChange(u.username, e.target.value)}
-                            className="border border-slate-300 rounded-md px-2.5 py-1 text-xs bg-white text-slate-800 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500/20"
+                            className="border border-slate-300 rounded-md px-2.5 py-1 text-sm bg-white text-slate-800 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
                           >
                             {roles.map((r) => (
                               <option key={r.roleName} value={r.roleName}>
@@ -174,12 +174,12 @@ const UserManagement = () => {
                       </td>
                       <td className="px-5 py-3.5">
                         {u.mustChangePassword ? (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200 text-[11px] font-medium">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200 text-sm font-medium">
                             <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
                             Must Change Password
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-medium">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-sm font-medium">
                             <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
                             Active
                           </span>
@@ -190,7 +190,7 @@ const UserManagement = () => {
                           <button
                             type="button"
                             onClick={() => setResetPasswordTarget(u.username)}
-                            className="px-2.5 py-1 text-xs font-semibold text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-md transition-colors cursor-pointer"
+                            className="px-2.5 py-1 text-sm font-semibold text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-md transition-colors cursor-pointer"
                           >
                             Reset Password
                           </button>
@@ -199,7 +199,7 @@ const UserManagement = () => {
                           <button
                             type="button"
                             onClick={() => handleDelete(u.username)}
-                            className="px-2.5 py-1 text-xs font-semibold text-red-600 hover:text-red-700 bg-red-50 hover:bg-red-100 rounded-md transition-colors cursor-pointer"
+                            className="px-2.5 py-1 text-sm font-semibold text-red-600 hover:text-red-700 bg-red-50 hover:bg-red-100 rounded-md transition-colors cursor-pointer"
                           >
                             Delete
                           </button>
@@ -218,14 +218,14 @@ const UserManagement = () => {
           <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <h2 className="text-sm font-bold text-slate-900">Security Roles & Permissions</h2>
-              <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-xs font-medium">
+              <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-sm font-medium">
                 {roles.length}
               </span>
             </div>
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
+            <table className="w-full text-left text-sm">
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase tracking-wider font-semibold">
                   <th className="px-5 py-3">Role Name</th>
@@ -237,16 +237,16 @@ const UserManagement = () => {
                 {roles.map((r) => (
                   <tr key={r.roleName} className="hover:bg-slate-50/70 transition-colors">
                     <td className="px-5 py-3.5 font-bold text-slate-900">{r.roleName}</td>
-                    <td className="px-5 py-3.5 text-slate-600 font-mono text-[11px]">
+                    <td className="px-5 py-3.5 text-slate-600 font-mono text-sm">
                       {r.permissions.length} capabilities
                       <div className="flex flex-wrap gap-1 mt-1 max-w-xl">
                         {r.permissions.slice(0, 6).map((p) => (
-                          <span key={p} className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px]">
+                          <span key={p} className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-sm">
                             {p}
                           </span>
                         ))}
                         {r.permissions.length > 6 && (
-                          <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-400 text-[10px]">
+                          <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-400 text-sm">
                             +{r.permissions.length - 6} more
                           </span>
                         )}
@@ -254,11 +254,11 @@ const UserManagement = () => {
                     </td>
                     <td className="px-5 py-3.5">
                       {r.isSystemRole ? (
-                        <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-600 text-[11px] font-medium">
+                        <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-600 text-sm font-medium">
                           System Role
                         </span>
                       ) : (
-                        <span className="px-2 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-200 text-[11px] font-medium">
+                        <span className="px-2 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-200 text-sm font-medium">
                           Custom Role
                         </span>
                       )}

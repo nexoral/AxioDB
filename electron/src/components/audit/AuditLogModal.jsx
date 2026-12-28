@@ -98,7 +98,7 @@ const AuditLogModal = ({ isOpen, onClose }) => {
               <div className="space-y-1 min-w-0 flex-1">
                 <div className="flex items-center gap-2 flex-wrap">
                   <span
-                    className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase border ${getActionBadge(
+                    className={`px-2 py-0.5 rounded text-xs font-medium border ${getActionBadge(
                       log.action
                     )}`}
                   >
@@ -106,7 +106,7 @@ const AuditLogModal = ({ isOpen, onClose }) => {
                   </span>
                   {log.database && (
                     <span className="font-semibold text-slate-800">
-                      db: <span className="font-mono text-emerald-700">{log.database}</span>
+                      db: <span className="font-mono text-brand-700">{log.database}</span>
                     </span>
                   )}
                   {log.collection && (
@@ -116,12 +116,12 @@ const AuditLogModal = ({ isOpen, onClose }) => {
                   )}
                 </div>
                 {log.details && (
-                  <p className="text-[11px] text-slate-600 font-mono bg-slate-50 p-1.5 rounded border border-slate-100 overflow-x-auto whitespace-pre-wrap break-all">
+                  <p className="text-xs text-slate-600 font-mono bg-slate-50 p-1.5 rounded border border-slate-100 overflow-x-auto whitespace-pre-wrap break-all">
                     {log.details}
                   </p>
                 )}
               </div>
-              <span className="text-[10px] text-slate-400 font-mono shrink-0 whitespace-nowrap mt-0.5">
+              <span className="text-xs text-slate-400 font-mono shrink-0 whitespace-nowrap mt-0.5">
                 {formatTimestamp(log.timestamp)}
               </span>
             </div>

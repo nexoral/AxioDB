@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { MotionConfig } from "framer-motion";
 import { HashRouter as Router, Routes, Route, Navigate, useLocation } from "react-router-dom";
 import Titlebar from "./layout/Titlebar";
 import Sidebar from "./layout/Sidebar";
@@ -19,7 +20,7 @@ const MainLayout = ({ children }) => {
   const location = useLocation();
 
   return (
-    <div className="flex-1 flex overflow-hidden bg-slate-50 text-slate-800">
+    <div className="flex-1 min-h-0 flex overflow-hidden bg-slate-50 text-slate-800">
       <Sidebar />
       <main
         key={location.pathname}
@@ -32,10 +33,10 @@ const MainLayout = ({ children }) => {
 };
 
 const AppContent = () => {
-  const { hasSeenWelcome, setHasSeenWelcome, isConnected, protocol, setPingLatency, getBaseUrl, hydrate, _loaded } = useConnectionStore();
+  const { hasSeenWelcome, setHasSeenWelcome, isConnected, setPingLatency, getBaseUrl, hydrate, _loaded } = useConnectionStore();
   const { mustChangePassword } = useAuthStore();
   const [showForcePassword, setShowForcePassword] = useState(false);
-  const isTcp = protocol === "tcp";
+  const [welcomeDismissed, setWelcomeDismissed] = useState(false);
 
   // Hydrate store from AxioDB on first render
   useEffect(() => {
@@ -77,11 +78,14 @@ const AppContent = () => {
   }
 
   // First launch: Animated Welcome
-  if (!hasSeenWelcome) {
+  if (!hasSeenWelcome && !welcomeDismissed) {
     return (
-      <div className="h-screen flex flex-col bg-slate-50 overflow-hidden text-slate-900">
+      <div className="app-frame">
         <Titlebar />
-        <Welcome onGetStarted={() => setHasSeenWelcome(true)} />
+        <Welcome onGetStarted={(remember) => {
+          if (remember) setHasSeenWelcome(true);
+          setWelcomeDismissed(true);
+        }} />
       </div>
     );
   }
@@ -89,7 +93,7 @@ const AppContent = () => {
   // Offline: Connection Hub
   if (!isConnected) {
     return (
-      <div className="h-screen flex flex-col bg-slate-50 overflow-hidden text-slate-900">
+      <div className="app-frame">
         <Titlebar />
         <ConnectionHub
           onConnected={() => {}}
@@ -105,7 +109,7 @@ const AppContent = () => {
 
   // Connected: Full Native Desktop Workspace
   return (
-    <div className="h-screen flex flex-col bg-slate-50 overflow-hidden text-slate-900">
+    <div className="app-frame">
       <Titlebar />
 
       <ErrorBoundary>
@@ -131,12 +135,25 @@ const AppContent = () => {
 };
 
 function App() {
+  useEffect(() => {
+    const updateFocus = () => { document.documentElement.dataset.windowFocused = String(document.hasFocus()); };
+    updateFocus();
+    window.addEventListener("focus", updateFocus);
+    window.addEventListener("blur", updateFocus);
+    return () => {
+      window.removeEventListener("focus", updateFocus);
+      window.removeEventListener("blur", updateFocus);
+    };
+  }, []);
+
   return (
-    <ErrorBoundary>
-      <Router>
-        <AppContent />
-      </Router>
-    </ErrorBoundary>
+    <MotionConfig reducedMotion="user" transition={{ duration: 0.2, ease: [0.2, 0.8, 0.2, 1] }}>
+      <ErrorBoundary>
+        <Router>
+          <AppContent />
+        </Router>
+      </ErrorBoundary>
+    </MotionConfig>
   );
 }
 

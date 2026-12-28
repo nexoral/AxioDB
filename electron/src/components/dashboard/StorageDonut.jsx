@@ -1,3 +1,4 @@
+import { useReducedMotion } from 'framer-motion'
 import { Cell, Pie, PieChart, ResponsiveContainer } from 'recharts'
 import Card, { CardHeader } from '../ui/Card'
 import { Skeleton } from '../ui/Feedback'
@@ -10,6 +11,7 @@ import { formatStorage } from '../../utils/format'
  * not "how has it changed" - there is no time series behind these numbers.
  */
 const StorageDonut = ({ title, subtitle, used = 0, total = 0, unit = 'MB', loading = false, color = 'var(--color-viz-1)' }) => {
+  const reducedMotion = useReducedMotion()
   const safeTotal = total > 0 ? total : 1
   const percent = Math.min((used / safeTotal) * 100, 100)
   const data = [
@@ -35,7 +37,7 @@ const StorageDonut = ({ title, subtitle, used = 0, total = 0, unit = 'MB', loadi
                     startAngle={90}
                     endAngle={-270}
                     stroke='none'
-                    animationDuration={800}
+                    isAnimationActive={!reducedMotion} animationDuration={400}
                     animationEasing='ease-out'
                   >
                     <Cell fill={color} />
@@ -47,7 +49,7 @@ const StorageDonut = ({ title, subtitle, used = 0, total = 0, unit = 'MB', loadi
                 <span className='text-xl font-bold tabular-nums text-ink-900'>
                   {percent.toFixed(percent < 10 ? 1 : 0)}%
                 </span>
-                <span className='text-[10px] uppercase tracking-wide text-ink-400'>used</span>
+                <span className='text-xs uppercase tracking-wide text-ink-400'>used</span>
               </div>
             </div>
             )}

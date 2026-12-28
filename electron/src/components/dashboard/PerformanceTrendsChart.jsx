@@ -1,3 +1,4 @@
+import { useReducedMotion } from 'framer-motion'
 import React, { useEffect, useState } from "react";
 import {
   ResponsiveContainer,
@@ -16,7 +17,7 @@ const CustomTooltip = ({ active, payload, label }) => {
 
   return (
     <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 shadow-md text-xs font-sans">
-      <p className="font-mono text-slate-500 text-[10px]">{label}</p>
+      <p className="font-mono text-slate-500 text-xs">{label}</p>
       {payload.map((entry) => (
         <p key={entry.name} className="mt-0.5 font-semibold" style={{ color: entry.color }}>
           {entry.name}: {entry.value} {entry.name === "Latency" ? "ms" : "MB"}
@@ -27,6 +28,7 @@ const CustomTooltip = ({ active, payload, label }) => {
 };
 
 const PerformanceTrendsChart = ({ currentLatency = 0, storageUsed = 0, cacheUsed = 0 }) => {
+  const reducedMotion = useReducedMotion()
   const [history, setHistory] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -84,8 +86,8 @@ const PerformanceTrendsChart = ({ currentLatency = 0, storageUsed = 0, cacheUsed
           <ResponsiveContainer width="100%" height={210}>
             <LineChart data={history} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--color-ink-200)" />
-              <XAxis dataKey="time" tick={{ fontSize: 10, fill: "var(--color-ink-400)" }} />
-              <YAxis tick={{ fontSize: 10, fill: "var(--color-ink-400)" }} unit="ms" />
+              <XAxis dataKey="time" tick={{ fontSize: 11, fill: "var(--color-ink-400)" }} />
+              <YAxis tick={{ fontSize: 11, fill: "var(--color-ink-400)" }} unit="ms" />
               <Tooltip content={<CustomTooltip />} />
               <Line
                 type="monotone"
@@ -94,6 +96,8 @@ const PerformanceTrendsChart = ({ currentLatency = 0, storageUsed = 0, cacheUsed
                 strokeWidth={2}
                 dot={false}
                 activeDot={{ r: 4 }}
+                isAnimationActive={!reducedMotion}
+                animationDuration={350}
               />
             </LineChart>
           </ResponsiveContainer>

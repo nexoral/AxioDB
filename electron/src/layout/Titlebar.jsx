@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from "react";
-import { motion } from "framer-motion";
 import { useConnectionStore } from "../store/connectionStore";
 import { useAuthStore } from "../store/authStore";
 import axioLogo from "../assets/AXioDB.png";
@@ -7,8 +6,8 @@ import axioLogo from "../assets/AXioDB.png";
 const Titlebar = () => {
   const [isMaximized, setIsMaximized] = useState(false);
   const { isConnected, protocol, host, port, tls, noAuth, pingLatency, disconnect } = useConnectionStore();
-  const isPingAlive = pingLatency !== null;
   const { clearSession } = useAuthStore();
+  const isMac = window.electronAPI?.platform === "darwin";
 
   useEffect(() => {
     if (window.electronAPI?.isMaximized) {
@@ -19,135 +18,65 @@ const Titlebar = () => {
     }
   }, []);
 
-  const handleMinimize = () => window.electronAPI?.minimize();
-  const handleMaximize = () => window.electronAPI?.maximize();
-  const handleClose = () => window.electronAPI?.close();
-
   const handleDisconnect = () => {
     clearSession();
     disconnect();
   };
 
   return (
-    <header className="drag-region h-10 w-full bg-white border-b border-slate-200 flex items-center justify-between px-3 select-none z-50 shrink-0 shadow-2xs">
-      {/* Brand & Connection Status */}
-      <div className="flex items-center gap-2.5 min-w-0">
-        <img src={axioLogo} alt="AxioDB" className="h-5 w-5 rounded-md no-drag shadow-2xs" />
-        <span className="text-xs font-bold tracking-tight text-slate-800">
-          AxioDB <span className="text-emerald-600 font-semibold">Control</span>
+    <header className={`app-titlebar drag-region relative z-50 flex h-12 w-full shrink-0 select-none items-center justify-between border-b border-slate-200/80 bg-white/90 px-3 ${isMac ? "pl-[78px]" : ""}`}>
+      <div className="flex min-w-0 items-center gap-2.5">
+        <img src={axioLogo} alt="AxioDB" className="no-drag h-5 w-5 shrink-0 rounded-md" />
+        <span className="truncate text-[13px] font-semibold tracking-tight text-slate-900">
+          AxioDB <span className="font-medium text-slate-500">Control</span>
         </span>
 
+        <span className="mx-1 h-4 w-px shrink-0 bg-slate-200" aria-hidden="true" />
         {isConnected ? (
-          <div
-            className={`ml-3 flex items-center gap-2 rounded-full px-2.5 py-0.5 no-drag border ${
-              isPingAlive
-                ? "bg-emerald-50/80 border-emerald-200/80"
-                : "bg-amber-50 border-amber-300"
-            }`}
-          >
-            <span
-              className={`relative flex h-2 w-2 rounded-full ${
-                isPingAlive ? "bg-emerald-500 animate-pulseDot" : "bg-red-500 animate-pulse"
-              }`}
-            >
-              <span
-                className={`absolute inset-0 rounded-full opacity-40 animate-ping ${
-                  isPingAlive ? "bg-emerald-400" : "bg-red-400"
-                }`}
-              ></span>
+          <div className="no-drag flex min-w-0 items-center gap-2 rounded-md px-1.5 py-1" aria-label={`Connected to ${host}:${port}`}>
+            <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${pingLatency !== null ? "bg-emerald-500" : "bg-amber-500"}`} aria-hidden="true" />
+            <span className="max-w-[220px] truncate text-xs font-medium text-slate-700" title={`${host}:${port}`}>{host}:{port}</span>
+            <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-600">
+              {protocol === "tcp" ? (tls ? "TCP · TLS" : "TCP") : "HTTP"}
             </span>
-            <span className="text-[11px] font-mono font-medium text-slate-700">
-              {host}:{port}
+            {noAuth && <span className="shrink-0 rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700">No auth</span>}
+            <span className="shrink-0 text-[10px] tabular-nums text-slate-500" aria-live="polite">
+              {pingLatency !== null ? `${pingLatency} ms` : "Unreachable"}
             </span>
-            <span className={`text-[9px] font-mono font-bold px-1 py-0.2 rounded ${
-              protocol === "tcp"
-                ? (tls ? "text-emerald-700 bg-emerald-100/90" : "text-cyan-700 bg-cyan-100/90")
-                : "text-blue-700 bg-blue-100/90"
-            }`}>
-              {protocol === "tcp" ? (tls ? "TLS" : "TCP") : "HTTP"}
-            </span>
-            {noAuth && (
-              <span className="text-[9px] font-mono font-bold text-amber-800 bg-amber-100/90 px-1 py-0.2 rounded">
-                No Auth
-              </span>
-            )}
-            {isPingAlive && pingLatency !== null ? (
-              <motion.span
-                key={pingLatency}
-                initial={{ opacity: 0, scale: 0.85 }}
-                animate={{ opacity: 1, scale: 1 }}
-                transition={{ duration: 0.25, ease: "easeOut" }}
-                className="text-[10px] font-mono font-semibold text-emerald-700 bg-emerald-100/70 px-1.5 py-0.2 rounded"
-              >
-                {pingLatency}ms
-              </motion.span>
-            ) : (
-              <span className="text-[10px] font-mono font-bold text-red-600 bg-red-100/80 px-1.5 py-0.2 rounded">
-                Unreachable
-              </span>
-            )}
           </div>
         ) : (
-          <span className="ml-2 text-[10px] uppercase font-mono tracking-wider text-slate-400 bg-slate-100 border border-slate-200 rounded px-1.5 py-0.5">
-            Disconnected
-          </span>
+          <span className="no-drag rounded-md bg-slate-100 px-2 py-1 text-[10px] font-medium text-slate-500">Disconnected</span>
         )}
       </div>
 
-      {/* Center Drag Area */}
-      <div className="flex-1 h-full" />
-
-      {/* Right Controls */}
-      <div className="no-drag flex items-center gap-1">
+      <div className="no-drag ml-3 flex shrink-0 items-center gap-1">
         {isConnected && (
           <button
+            type="button"
             onClick={handleDisconnect}
-            className="mr-2 text-[11px] font-medium text-slate-600 hover:text-red-600 hover:bg-red-50 border border-slate-200 hover:border-red-200 px-2 py-0.5 rounded-md transition-colors flex items-center gap-1 shadow-2xs"
+            aria-label="Disconnect from server"
             title="Disconnect from server"
+            className="mr-1 flex h-8 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-slate-600 transition-colors hover:bg-red-50 hover:text-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
           >
-            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+            <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
             </svg>
-            Disconnect
+            <span>Disconnect</span>
           </button>
         )}
-
-        {/* Window controls */}
-        <button
-          onClick={handleMinimize}
-          className="h-7 w-8 flex items-center justify-center rounded text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors"
-          title="Minimize"
-        >
-          <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20 12H4" />
-          </svg>
-        </button>
-
-        <button
-          onClick={handleMaximize}
-          className="h-7 w-8 flex items-center justify-center rounded text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors"
-          title={isMaximized ? "Restore" : "Maximize"}
-        >
-          {isMaximized ? (
-            <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <rect x="5" y="5" width="14" height="14" rx="2" strokeWidth={2} />
-            </svg>
-          ) : (
-            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <rect x="4" y="4" width="16" height="16" rx="2" strokeWidth={2} />
-            </svg>
-          )}
-        </button>
-
-        <button
-          onClick={handleClose}
-          className="h-7 w-8 flex items-center justify-center rounded text-slate-500 hover:text-white hover:bg-red-600 transition-colors"
-          title="Close"
-        >
-          <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-          </svg>
-        </button>
+        {!isMac && (
+          <>
+            <button type="button" onClick={() => window.electronAPI?.minimize()} aria-label="Minimize window" title="Minimize" className="flex h-8 w-9 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
+              <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M5 12h14" /></svg>
+            </button>
+            <button type="button" onClick={() => window.electronAPI?.maximize()} aria-label={isMaximized ? "Restore window" : "Maximize window"} title={isMaximized ? "Restore" : "Maximize"} className="flex h-8 w-9 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
+              {isMaximized ? <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2" strokeWidth={1.8} /></svg> : <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2" strokeWidth={1.8} /></svg>}
+            </button>
+            <button type="button" onClick={() => window.electronAPI?.close()} aria-label="Close window" title="Close" className="flex h-8 w-9 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-red-600 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500">
+              <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M6 6l12 12M18 6L6 18" /></svg>
+            </button>
+          </>
+        )}
       </div>
     </header>
   );

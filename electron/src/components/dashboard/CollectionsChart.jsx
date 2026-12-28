@@ -1,3 +1,4 @@
+import { useReducedMotion } from 'framer-motion'
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import Card, { CardHeader } from '../ui/Card'
 import { EmptyState, Skeleton } from '../ui/Feedback'
@@ -17,7 +18,7 @@ const ChartTooltip = ({ active, payload, label }) => {
       <p className='mt-0.5 text-xs tabular-nums text-ink-600'>
         {payload[0].value.toLocaleString()} documents
       </p>
-      <p className='text-[10px] text-ink-400'>{payload[0].payload.database}</p>
+      <p className='text-xs text-ink-400'>{payload[0].payload.database}</p>
     </div>
   )
 }
@@ -30,6 +31,7 @@ const ChartTooltip = ({ active, payload, label }) => {
  * compare, and the tree view below already lists everything.
  */
 const CollectionsChart = ({ nodeTree = [], loading = false }) => {
+  const reducedMotion = useReducedMotion()
   const data = nodeTree
     .flatMap((db) =>
       (db.collections ?? []).map((collection) => ({
@@ -78,7 +80,7 @@ const CollectionsChart = ({ nodeTree = [], loading = false }) => {
                     tickLine={false}
                   />
                   <Tooltip content={<ChartTooltip />} cursor={{ fill: 'var(--color-ink-100)' }} />
-                  <Bar dataKey='documents' radius={[0, 6, 6, 0]} animationDuration={800}>
+                  <Bar dataKey='documents' radius={[0, 6, 6, 0]} isAnimationActive={!reducedMotion} animationDuration={400}>
                     {data.map((entry, index) => (
                       <Cell key={entry.name} fill={VIZ[index % VIZ.length]} />
                     ))}

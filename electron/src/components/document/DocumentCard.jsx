@@ -1,199 +1,143 @@
-import React, { useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import ObjectView from "../query/ObjectView";
+import { useState } from "react";
+import {
+  CheckIcon,
+  ChevronRightIcon,
+  ClipboardCopyIcon,
+  DocumentDuplicateIcon,
+  PencilIcon,
+  TrashIcon,
+} from "@heroicons/react/outline";
 
 const FIELD_LIMIT = 10;
+const ACTION_CLASS = "grid h-8 w-8 shrink-0 place-items-center rounded-md text-ink-500 transition-colors hover:bg-ink-200 hover:text-ink-900";
 
-const formatFieldValue = (val) => {
-  if (val === null) return "null";
-  if (val === undefined) return "—";
-  if (typeof val === "object") return JSON.stringify(val);
-  return String(val);
+const formatFieldValue = (value) => {
+  if (value === null) return "null";
+  if (value === undefined) return "—";
+  if (typeof value === "object") return JSON.stringify(value);
+  return String(value);
 };
 
 const getDisplayFields = (doc) => {
   if (!doc || typeof doc !== "object") return [];
   return Object.entries(doc).filter(
-    ([k]) => k !== "_id" && k !== "documentId" && k !== "updatedAt",
+    ([key]) => key !== "_id" && key !== "documentId" && key !== "updatedAt",
   );
+};
+
+const fieldColor = (value) => {
+  if (typeof value === "number") return "text-warn-700";
+  if (typeof value === "boolean") return "text-brand-700";
+  if (typeof value === "object" && value !== null) return "text-violet-700";
+  return "text-ink-800";
 };
 
 const DocumentCard = ({ doc, idx, isSelected, onInspect, onEdit, onDelete, copyToClipboard, lastDocRef }) => {
   const [expanded, setExpanded] = useState(false);
-  const [copiedId, setCopiedId] = useState(false);
+  const [copyStatus, setCopyStatus] = useState(null);
   const displayFields = getDisplayFields(doc);
   const shownFields = expanded ? displayFields : displayFields.slice(0, FIELD_LIMIT);
-  const hasMore = displayFields.length > FIELD_LIMIT;
+  const hiddenFieldCount = displayFields.length - FIELD_LIMIT;
   const docId = doc._id || doc.documentId || `doc-${idx}`;
 
-  const handleCopyId = (e) => {
-    e.stopPropagation();
-    const idToCopy = String(doc.documentId || doc._id || docId);
-    navigator.clipboard?.writeText(idToCopy);
-    setCopiedId(true);
-    setTimeout(() => setCopiedId(false), 1500);
+  const handleCopyId = async (event) => {
+    event.stopPropagation();
+    try {
+      await navigator.clipboard.writeText(String(doc.documentId || doc._id || docId));
+      setCopyStatus("ID copied");
+    } catch {
+      setCopyStatus("Could not copy ID");
+    }
   };
 
-  const fieldColor = (key, val) => {
-    if (typeof val === "number") return "text-amber-700";
-    if (typeof val === "boolean") return "text-cyan-700";
-    if (typeof val === "object" && val !== null) return "text-purple-600";
-    return "text-slate-800";
-  };
+  const copyLabel = copyStatus || "Copy ID";
 
   return (
-    <motion.div
+    <article
       ref={lastDocRef}
-      layout
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -10 }}
-      transition={{ duration: 0.2, delay: idx * 0.03 }}
-      onClick={() => onInspect(doc)}
-      className={`
-        relative group mb-3 rounded-xl border bg-white p-3 shadow-xs
-        transition-all cursor-pointer
-        ${isSelected
-          ? "border-emerald-500 ring-2 ring-emerald-500/10 shadow-md"
-          : "border-slate-200 hover:border-emerald-400 hover:shadow-sm"}
-      `}
+      onClick={() => {
+        if (!window.getSelection()?.toString()) onInspect(doc);
+      }}
+      className={`group mb-3 min-w-0 cursor-pointer overflow-hidden rounded-card border bg-white shadow-card transition-colors ${
+        isSelected ? "border-brand-400" : "border-ink-200 hover:border-ink-300"
+      }`}
     >
-      <div className="mb-2 flex items-center justify-between border-b border-slate-100 pb-1 text-[10px] font-mono text-slate-400">
-        <div className="flex items-center gap-1.5 min-w-0">
-          <span className="font-bold text-emerald-800 truncate" title={docId}>
-            #{docId}
-          </span>
+      <div className={`flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-ink-200 px-3 py-1.5 ${isSelected ? "bg-brand-50" : "bg-ink-100"}`}>
+        <button
+          type="button"
+          aria-pressed={Boolean(isSelected)}
+          onClick={(event) => {
+            event.stopPropagation();
+            onInspect(doc);
+          }}
+          className="flex min-w-0 flex-[1_1_9rem] items-center gap-2 rounded-md text-left text-brand-800 hover:text-brand-600 focus-visible:outline-offset-0"
+          title={String(docId)}
+        >
+          <ChevronRightIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span className="truncate font-mono text-[13px] font-medium">{docId}</span>
+        </button>
+        <div role="group" aria-label="Document actions" className="ml-auto flex shrink-0 items-center">
+          <button type="button" onClick={handleCopyId} onBlur={() => setCopyStatus(null)} className={ACTION_CLASS} title={copyLabel} aria-label={copyLabel}>
+            {copyStatus === "ID copied"
+              ? <CheckIcon className="h-4 w-4 text-emerald-700" aria-hidden="true" />
+              : <ClipboardCopyIcon className="h-4 w-4" aria-hidden="true" />}
+          </button>
+          <span className="sr-only" role="status">{copyStatus}</span>
           <button
             type="button"
-            onClick={handleCopyId}
-            className="p-0.5 rounded text-slate-400 hover:text-emerald-700 hover:bg-slate-100 transition-colors cursor-pointer"
-            title={copiedId ? "Copied!" : "Copy ID"}
-          >
-            {copiedId ? (
-              <svg className="w-3 h-3 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-              </svg>
-            ) : (
-              <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
-              </svg>
-            )}
-          </button>
-        </div>
-        <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              copyToClipboard(doc);
-            }}
-            className="p-0.5 rounded text-slate-500 hover:text-emerald-700 hover:bg-slate-100"
+            onClick={(event) => { event.stopPropagation(); copyToClipboard(doc); }}
+            className={ACTION_CLASS}
             title="Copy JSON"
+            aria-label="Copy JSON"
           >
-            <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 16h8M8 16v-6a4 4 0 014-4h.5m0 0A2.5 2.5 0 1112 9.5M8 16l6-6m-3.5 0h7a2 2 0 012 2v4a2 2 0 01-2 2h-7a2 2 0 01-2-2v-4a2 2 0 012-2z" />
-            </svg>
+            <DocumentDuplicateIcon className="h-4 w-4" aria-hidden="true" />
           </button>
           <button
-            onClick={(e) => {
-              e.stopPropagation();
-              onEdit(doc);
-            }}
-            className="p-0.5 rounded text-slate-500 hover:text-emerald-700 hover:bg-slate-100"
-            title="Edit"
+            type="button"
+            onClick={(event) => { event.stopPropagation(); onEdit(doc); }}
+            className={ACTION_CLASS}
+            title="Edit document"
+            aria-label="Edit document"
           >
-            <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-            </svg>
+            <PencilIcon className="h-4 w-4" aria-hidden="true" />
           </button>
           <button
-            onClick={(e) => {
-              e.stopPropagation();
-              onDelete(doc);
-            }}
-            className="p-0.5 rounded text-slate-500 hover:text-red-600 hover:bg-slate-100"
-            title="Delete"
+            type="button"
+            onClick={(event) => { event.stopPropagation(); onDelete(doc); }}
+            className="grid h-8 w-8 shrink-0 place-items-center rounded-md text-ink-500 transition-colors hover:bg-danger-50 hover:text-danger-700"
+            title="Delete document"
+            aria-label="Delete document"
           >
-            <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 4 0 00-1-1h-4a1 4 0 00-1 1v3M4 7h16" />
-            </svg>
+            <TrashIcon className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
       </div>
 
-      <AnimatePresence initial={false}>
-        {shownFields.map(([key, val], i) => {
-          const isObj = typeof val === "object" && val !== null;
-          const displayVal = isObj ? JSON.stringify(val) : formatFieldValue(val);
+      <dl className="divide-y divide-ink-100 px-4 py-1.5 font-mono text-[13px] leading-5">
+        {shownFields.map(([key, value]) => {
+          const displayValue = formatFieldValue(value);
           return (
-            <motion.div
-              key={`${docId}-${key}-${i}`}
-              initial={{ opacity: 0, x: -4 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: 4 }}
-              transition={{ duration: 0.15, delay: i * 0.02 }}
-              className="mb-1.5 grid grid-cols-[120px_1fr] gap-2 text-[11px] font-mono"
-            >
-              <span className="text-slate-500 font-semibold truncate pr-1" title={key}>
-                {key}
-              </span>
-              <span
-                className={`truncate ${isObj ? fieldColor(key, val) : fieldColor(key, val)}`}
-                title={displayVal}
-              >
-                {isObj ? displayVal : displayVal}
-              </span>
-            </motion.div>
+            <div key={key} className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-3 py-1.5">
+              <dt className="truncate font-medium text-ink-600" title={key}>{key}</dt>
+              <dd className={`truncate ${fieldColor(value)}`} title={displayValue}>{displayValue}</dd>
+            </div>
           );
         })}
-      </AnimatePresence>
+      </dl>
 
-      {expanded && displayFields.length > shownFields.length && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.2 }}
-          className="mt-2"
-        >
-          <ObjectView value={doc} maxHeight={300} />
-        </motion.div>
+      {hiddenFieldCount > 0 && (
+        <div className="border-t border-ink-200 px-3 py-1.5">
+          <button
+            type="button"
+            aria-expanded={expanded}
+            onClick={(event) => { event.stopPropagation(); setExpanded(!expanded); }}
+            className="rounded-md px-2 py-1 text-[13px] font-medium text-brand-700 transition-colors hover:bg-brand-50"
+          >
+            {expanded ? "Show fewer fields" : `Show ${hiddenFieldCount} more ${hiddenFieldCount === 1 ? "field" : "fields"}`}
+          </button>
+        </div>
       )}
-
-      {hasMore && (
-        <motion.button
-          layout
-          onClick={(e) => {
-            e.stopPropagation();
-            setExpanded(!expanded);
-          }}
-          className="mt-1.5 w-full text-center text-[10px] font-semibold text-emerald-700 hover:text-emerald-800 hover:bg-emerald-50 rounded-md py-1 transition-colors"
-        >
-          <AnimatePresence mode="wait">
-            {expanded ? (
-              <motion.span
-                key="less"
-                initial={{ opacity: 0, y: -4 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: 4 }}
-                transition={{ duration: 0.15 }}
-              >
-                Show less −
-              </motion.span>
-            ) : (
-              <motion.span
-                key="more"
-                initial={{ opacity: 0, y: 4 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -4 }}
-                transition={{ duration: 0.15 }}
-              >
-                Show more +{displayFields.length - FIELD_LIMIT} field{displayFields.length - FIELD_LIMIT !== 1 ? "s" : ""}
-              </motion.span>
-            )}
-          </AnimatePresence>
-        </motion.button>
-      )}
-    </motion.div>
+    </article>
   );
 };
 
