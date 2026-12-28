@@ -160,7 +160,7 @@ AxioDB/
 ├── Docker/                    # Dockerfile 27018/27019/27020 + runner.js
 ├── electron/                  # Electron Desktop GUI
 ├── cli/                       # Go CLI 12 platforms
-└── package.json               # 29.60.10
+└── package.json               # 30.62.1
 ```
 
 ## Coding Standards

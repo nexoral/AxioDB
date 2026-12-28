@@ -12,7 +12,7 @@ export interface ChangelogEntry {
  */
 export const changelog: ChangelogEntry[] = [
   {
-    version: "29.60.10",
+    version: "30.62.1",
     date: "2026-12-28",
     title: "Premium Electron redesign, live diagnostics, and package version resolution",
     changes: [
