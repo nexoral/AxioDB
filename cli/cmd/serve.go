@@ -62,7 +62,7 @@ func runServe(cmd *cobra.Command, modeName, password string) (runErr error) {
 	errorOutput := cmd.ErrOrStderr()
 	ctx := cmd.Context()
 
-	fmt.Fprintf(output, "AxioDB local server · %s mode\n", strings.ToUpper(config.Mode))
+	fmt.Fprintf(output, "AxioDB local server · %s mode\n", strings.ToUpper(string(config.Mode)))
 	fmt.Fprintln(output, "────────────────────────────────────────")
 	fmt.Fprintln(output, "Preparing runtime")
 	bunPath, err := serve.EnsureBun(ctx, output)
