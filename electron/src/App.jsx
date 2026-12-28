@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { MotionConfig } from "framer-motion";
 import { HashRouter as Router, Routes, Route, Navigate, useLocation } from "react-router-dom";
 import Titlebar from "./layout/Titlebar";
 import Sidebar from "./layout/Sidebar";
@@ -19,11 +20,11 @@ const MainLayout = ({ children }) => {
   const location = useLocation();
 
   return (
-    <div className="flex-1 flex overflow-hidden bg-slate-50 text-slate-800">
+    <div className="flex-1 min-h-0 flex overflow-hidden bg-slate-50 text-slate-800">
       <Sidebar />
       <main
         key={location.pathname}
-        className="flex-1 overflow-hidden bg-slate-50 flex flex-col animate-fadeIn min-w-0"
+        className="relative z-0 flex-1 overflow-hidden bg-slate-50 flex flex-col animate-fadeIn min-w-0"
       >
         {children}
       </main>
@@ -32,10 +33,10 @@ const MainLayout = ({ children }) => {
 };
 
 const AppContent = () => {
-  const { hasSeenWelcome, setHasSeenWelcome, isConnected, protocol, setPingLatency, getBaseUrl, hydrate, _loaded } = useConnectionStore();
+  const { hasSeenWelcome, setHasSeenWelcome, isConnected, connectionSession, recordLatencySample, getBaseUrl, hydrate, _loaded } = useConnectionStore();
   const { mustChangePassword } = useAuthStore();
   const [showForcePassword, setShowForcePassword] = useState(false);
-  const isTcp = protocol === "tcp";
+  const [welcomeDismissed, setWelcomeDismissed] = useState(false);
 
   // Hydrate store from AxioDB on first render
   useEffect(() => {
@@ -48,24 +49,32 @@ const AppContent = () => {
     }
   }, [mustChangePassword]);
 
-  // Periodic health ping every 10 seconds while connected — keeps the
-  // "connected X ms" latency in the titlebar and status bar fresh.
   useEffect(() => {
     if (!isConnected) return;
+    let active = true;
+    let pending = false;
+    const baseUrl = getBaseUrl();
 
     const ping = async () => {
+      if (pending) return;
+      pending = true;
       try {
-        const res = await authApi.ping(getBaseUrl());
-        setPingLatency(res.latency);
+        const res = await authApi.ping(baseUrl);
+        if (active) recordLatencySample(connectionSession, res.latency);
       } catch {
-        setPingLatency(null);
+        if (active) recordLatencySample(connectionSession, null);
+      } finally {
+        pending = false;
       }
     };
 
     ping();
     const interval = setInterval(ping, 10000);
-    return () => clearInterval(interval);
-  }, [isConnected, getBaseUrl, setPingLatency]);
+    return () => {
+      active = false;
+      clearInterval(interval);
+    };
+  }, [isConnected, connectionSession, getBaseUrl, recordLatencySample]);
 
   // Show nothing while hydrating from AxioDB
   if (!_loaded) {
@@ -77,11 +86,14 @@ const AppContent = () => {
   }
 
   // First launch: Animated Welcome
-  if (!hasSeenWelcome) {
+  if (!hasSeenWelcome && !welcomeDismissed) {
     return (
-      <div className="h-screen flex flex-col bg-slate-50 overflow-hidden text-slate-900">
+      <div className="app-frame">
         <Titlebar />
-        <Welcome onGetStarted={() => setHasSeenWelcome(true)} />
+        <Welcome onGetStarted={(remember) => {
+          if (remember) setHasSeenWelcome(true);
+          setWelcomeDismissed(true);
+        }} />
       </div>
     );
   }
@@ -89,7 +101,7 @@ const AppContent = () => {
   // Offline: Connection Hub
   if (!isConnected) {
     return (
-      <div className="h-screen flex flex-col bg-slate-50 overflow-hidden text-slate-900">
+      <div className="app-frame">
         <Titlebar />
         <ConnectionHub
           onConnected={() => {}}
@@ -105,7 +117,7 @@ const AppContent = () => {
 
   // Connected: Full Native Desktop Workspace
   return (
-    <div className="h-screen flex flex-col bg-slate-50 overflow-hidden text-slate-900">
+    <div className="app-frame">
       <Titlebar />
 
       <ErrorBoundary>
@@ -131,12 +143,25 @@ const AppContent = () => {
 };
 
 function App() {
+  useEffect(() => {
+    const updateFocus = () => { document.documentElement.dataset.windowFocused = String(document.hasFocus()); };
+    updateFocus();
+    window.addEventListener("focus", updateFocus);
+    window.addEventListener("blur", updateFocus);
+    return () => {
+      window.removeEventListener("focus", updateFocus);
+      window.removeEventListener("blur", updateFocus);
+    };
+  }, []);
+
   return (
-    <ErrorBoundary>
-      <Router>
-        <AppContent />
-      </Router>
-    </ErrorBoundary>
+    <MotionConfig reducedMotion="user" transition={{ duration: 0.2, ease: [0.2, 0.8, 0.2, 1] }}>
+      <ErrorBoundary>
+        <Router>
+          <AppContent />
+        </Router>
+      </ErrorBoundary>
+    </MotionConfig>
   );
 }
 

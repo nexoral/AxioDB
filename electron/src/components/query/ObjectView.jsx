@@ -6,14 +6,14 @@ import { formatLiteral, tokenize } from './queryLanguage'
  * Light VS Code / GitHub Light palette for maximum readability on white backgrounds.
  */
 const TOKEN_COLORS = {
-  key: '#0284c7', // sky-600
+  key: 'var(--color-brand-700)',
   operator: '#9333ea', // purple-600
   string: '#15803d', // green-700
   number: '#b45309', // amber-700
   literal: '#0369a1', // cyan-700
   method: '#7c3aed', // violet-600
   identifier: '#0f766e', // teal-700
-  punctuation: '#475569', // slate-600
+  punctuation: 'var(--color-ink-600)',
   space: 'inherit'
 }
 
@@ -29,12 +29,8 @@ const ObjectView = ({ value, className = '', maxHeight = 220 }) => {
 
   return (
     <pre
-      className={`m-0 overflow-auto rounded-lg px-3.5 py-3 text-[12px] leading-5 border border-slate-200 bg-slate-50 ${className}`}
-      style={{
-        color: '#0f172a',
-        maxHeight,
-        fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
-      }}
+      className={`m-0 min-w-0 overflow-auto rounded-lg border border-ink-200 bg-ink-100 px-3.5 py-3 font-mono text-[13px] leading-5 text-ink-900 ${className}`}
+      style={{ maxHeight }}
     >
       {nodes}
     </pre>

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { useDbStore } from "../store/dbStore";
 import apiClient from "../api/client";
 import ObjectView from "../components/query/ObjectView";
@@ -50,6 +50,10 @@ const Documents = () => {
   const [activeFilterQuery, setActiveFilterQuery] = useState(null);
 
   const observer = useRef();
+  const inspectorRef = useRef(null);
+  const inspectorTriggerRef = useRef(null);
+  const reducedMotion = useReducedMotion();
+  const shortcutModifier = window.electronAPI?.platform === "darwin" ? "⌘" : "Ctrl";
 
   // Compass-style Filter Bar inputs (accepts relaxed JS object literals)
   const [filterStr, setFilterStr] = useState("");
@@ -73,6 +77,26 @@ const Documents = () => {
   const [copiedInspectorId, setCopiedInspectorId] = useState(false);
   const [showCreateColl, setShowCreateColl] = useState(false);
   const [collToDelete, setCollToDelete] = useState(null);
+
+  const inspectDocument = (document) => {
+    inspectorTriggerRef.current = window.document.activeElement;
+    setInspectorDoc(document);
+    setCopiedInspectorId(false);
+  };
+
+  const closeInspector = () => {
+    setInspectorDoc(null);
+    inspectorTriggerRef.current?.focus();
+  };
+
+  useEffect(() => {
+    if (inspectorDoc) inspectorRef.current?.focus();
+  }, [inspectorDoc]);
+
+  useEffect(() => {
+    setInspectorDoc(null);
+    setCopiedInspectorId(false);
+  }, [selectedDatabase, selectedCollection]);
 
   // Sync console query when selected collection changes
   useEffect(() => {
@@ -414,14 +438,14 @@ const Documents = () => {
   if (!selectedDatabase) {
     return (
       <div className="flex-1 flex flex-col items-center justify-center p-8 text-center bg-slate-50">
-        <div className="h-16 w-16 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center mb-4 border border-emerald-200 shadow-xs">
+        <div className="h-16 w-16 rounded-2xl bg-brand-100 text-brand-700 flex items-center justify-center mb-4 border border-brand-200 shadow-xs">
           <svg className="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <ellipse cx="12" cy="6" rx="8" ry="3" strokeWidth={1.8} />
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M4 6v6c0 1.66 3.58 3 8 3s8-1.34 8-3V6" />
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M4 12v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6" />
           </svg>
         </div>
-        <h2 className="text-xl font-bold text-slate-800 mb-1">Select a Database to Explore</h2>
+        <h2 className="text-xl font-semibold text-slate-800 mb-1">Select a Database to Explore</h2>
         <p className="text-sm text-slate-500 max-w-md mb-6">
           Choose an existing database from the left explorer tree or create a new database to start managing collections and documents.
         </p>
@@ -437,11 +461,11 @@ const Documents = () => {
     const isCollLoading = !collectionsMap[selectedDatabase] && !!loadingCollections?.[selectedDatabase];
 
     return (
-      <div className="flex-1 flex flex-col overflow-hidden bg-slate-50">
+      <div className="flex-1 min-h-0 flex flex-col overflow-hidden bg-slate-50">
         {/* Database Header */}
-        <div className="h-14 border-b border-slate-200 bg-white px-6 flex items-center justify-between shrink-0">
+        <div className="min-h-16 border-b border-slate-200 bg-white px-6 py-3 flex flex-wrap items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3">
-            <div className="h-9 w-9 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center border border-emerald-200 font-bold">
+            <div className="h-9 w-9 rounded-lg bg-brand-100 text-brand-700 flex items-center justify-center border border-brand-200 font-semibold">
               <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <ellipse cx="12" cy="6" rx="8" ry="3" strokeWidth={1.8} />
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M4 6v6c0 1.66 3.58 3 8 3s8-1.34 8-3V6" />
@@ -449,7 +473,7 @@ const Documents = () => {
               </svg>
             </div>
             <div>
-              <h1 className="text-base font-bold text-slate-900">{selectedDatabase}</h1>
+              <h1 className="truncate text-lg font-semibold text-slate-900" title={selectedDatabase}>{selectedDatabase}</h1>
               {isCollLoading ? (
                 <Skeleton className="h-3 w-20 mt-1" />
               ) : (
@@ -463,7 +487,7 @@ const Documents = () => {
           <div className="flex items-center gap-2">
             <button
               onClick={() => setShowCreateColl(true)}
-              className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-colors"
+              className="px-3 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-colors"
             >
               <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
@@ -477,13 +501,13 @@ const Documents = () => {
         <div className="flex-1 overflow-y-auto p-6">
           <div className="max-w-6xl mx-auto space-y-6">
             <div className="flex items-center justify-between">
-              <h2 className="text-sm font-bold text-slate-800 uppercase tracking-wider">
+              <h2 className="text-sm font-medium text-slate-600 break-all">
                 Collections in {selectedDatabase}
               </h2>
             </div>
 
             {isCollLoading ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,230px),1fr))] gap-4">
                 {[1, 2, 3].map((i) => (
                   <div key={i} className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs space-y-3">
                     <div className="flex items-center justify-between">
@@ -502,19 +526,19 @@ const Documents = () => {
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
                   </svg>
                 </div>
-                <h3 className="text-sm font-bold text-slate-800 mb-1">No Collections Yet</h3>
+                <h3 className="text-sm font-semibold text-slate-800 mb-1">No Collections Yet</h3>
                 <p className="text-xs text-slate-500 mb-4 max-w-sm mx-auto">
                   Create your first collection in this database to begin storing documents.
                 </p>
                 <button
                   onClick={() => setShowCreateColl(true)}
-                  className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-xs"
+                  className="px-4 py-2 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold shadow-xs"
                 >
                   Create Collection
                 </button>
               </div>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,230px),1fr))] gap-4">
                 {colls.map((c) => {
                   const name = c.name || c;
                   const docCount = typeof c === "object" && typeof c.count === "number" ? c.count : 0;
@@ -524,10 +548,19 @@ const Documents = () => {
                     <div
                       key={name}
                       onClick={() => setSelectedCollection(selectedDatabase, name)}
-                      className="bg-white border border-slate-200 hover:border-emerald-500 rounded-xl p-4 shadow-xs transition-all cursor-pointer group hover:shadow-sm"
+                      onKeyDown={(event) => {
+                        if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) {
+                          event.preventDefault();
+                          setSelectedCollection(selectedDatabase, name);
+                        }
+                      }}
+                      role="button"
+                      tabIndex={0}
+                      aria-label={`Open ${name}`}
+                      className="bg-white border border-slate-200 hover:border-brand-500 rounded-2xl p-5 shadow-card transition-[border-color,box-shadow] cursor-pointer group hover:shadow-raised"
                     >
                       <div className="flex items-center justify-between mb-3">
-                        <div className="h-8 w-8 rounded-lg bg-slate-100 group-hover:bg-emerald-50 text-slate-600 group-hover:text-emerald-700 flex items-center justify-center transition-colors">
+                        <div className="h-8 w-8 rounded-lg bg-slate-100 group-hover:bg-brand-50 text-slate-600 group-hover:text-brand-700 flex items-center justify-center transition-colors">
                           <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
                           </svg>
@@ -550,15 +583,15 @@ const Documents = () => {
                               <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
                             </svg>
                           </button>
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-mono font-medium bg-slate-100 text-slate-600 group-hover:bg-emerald-50 group-hover:text-emerald-700 transition-colors">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-mono font-medium bg-slate-100 text-slate-600 group-hover:bg-brand-50 group-hover:text-brand-700 transition-colors">
                             {docCount.toLocaleString()} {docCount === 1 ? "doc" : "docs"}
                           </span>
                         </div>
                       </div>
-                      <h3 className="text-sm font-bold text-slate-900 group-hover:text-emerald-700 transition-colors truncate">
+                      <h3 className="text-sm font-semibold text-slate-900 group-hover:text-brand-700 transition-colors truncate">
                         {name}
                       </h3>
-                      <p className="text-[11px] text-slate-400 mt-1 font-mono">
+                      <p className="text-xs text-slate-400 mt-1 font-mono">
                         {docCount.toLocaleString()} {docCount === 1 ? "document" : "documents"} · Click to open
                       </p>
                     </div>
@@ -593,18 +626,20 @@ const Documents = () => {
   // VIEW 3: Collection Workspace
   // ==========================================
   return (
-    <div className="flex-1 flex flex-col overflow-hidden bg-slate-50 font-sans select-none">
+    <div className="collection-workspace flex-1 min-h-0 flex flex-col overflow-hidden bg-slate-50 font-sans">
       {/* Top Collection Breadcrumb Bar */}
-      <div className="h-12 border-b border-slate-200 bg-white px-4 flex items-center justify-between shrink-0">
-        <div className="flex items-center gap-2 text-xs font-mono">
-          <span
+      <div className="border-b border-slate-200 bg-white px-5 py-4 flex flex-col gap-4 shrink-0">
+        <div className="flex min-w-0 items-center gap-2 text-sm">
+          <button
+            type="button"
             onClick={() => setSelectedCollection(selectedDatabase, "")}
-            className="text-slate-500 hover:text-emerald-700 cursor-pointer font-bold"
+            title={selectedDatabase}
+            className="min-w-0 max-w-[40%] truncate rounded text-slate-500 hover:text-brand-700 transition-colors"
           >
             {selectedDatabase}
-          </span>
+          </button>
           <span className="text-slate-300">/</span>
-          <span className="font-bold text-slate-900 bg-emerald-50 text-emerald-800 px-2 py-0.5 rounded">
+          <span title={selectedCollection} className="min-w-0 truncate text-base font-semibold text-slate-900">
             {selectedCollection}
           </span>
           {(() => {
@@ -629,13 +664,14 @@ const Documents = () => {
         </div>
 
         {/* Tab Switcher & Action Buttons (Documents & Query Console only) */}
-        <div className="flex items-center gap-2">
-          <div className="flex p-0.5 bg-slate-100 rounded-lg border border-slate-200 text-xs font-medium text-slate-600">
+        <div className="flex flex-wrap items-center gap-2">
+          <div role="group" aria-label="Collection view" className="mr-auto flex p-1 bg-slate-100 rounded-[10px] text-xs font-medium text-slate-600">
             <button
               onClick={() => setActiveTab("documents")}
-              className={`px-3 py-1 rounded-md transition-all ${
+              aria-pressed={activeTab === "documents"}
+              className={`px-3 py-1.5 rounded-lg transition-colors ${
                 activeTab === "documents"
-                  ? "bg-white text-emerald-700 shadow-xs font-semibold"
+                  ? "bg-white text-brand-700 shadow-xs font-semibold"
                   : "hover:text-slate-900"
               }`}
             >
@@ -643,9 +679,10 @@ const Documents = () => {
             </button>
             <button
               onClick={() => setActiveTab("query")}
-              className={`px-3 py-1 rounded-md transition-all ${
+              aria-pressed={activeTab === "query"}
+              className={`px-3 py-1.5 rounded-lg transition-colors ${
                 activeTab === "query"
-                  ? "bg-white text-emerald-700 shadow-xs font-semibold"
+                  ? "bg-white text-brand-700 shadow-xs font-semibold"
                   : "hover:text-slate-900"
               }`}
             >
@@ -653,13 +690,14 @@ const Documents = () => {
             </button>
             <button
               onClick={() => setActiveTab("vector")}
-              className={`px-3 py-1 rounded-md transition-all flex items-center gap-1.5 ${
+              aria-pressed={activeTab === "vector"}
+              className={`px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1.5 ${
                 activeTab === "vector"
-                  ? "bg-white text-emerald-700 shadow-xs font-semibold"
+                  ? "bg-white text-brand-700 shadow-xs font-semibold"
                   : "hover:text-slate-900"
               }`}
             >
-              <svg className="w-3.5 h-3.5 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <svg className="w-3.5 h-3.5 text-brand-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M9.75 3.104v5.714a2.25 2.25 0 01-.659 1.591L5 14.5M9.75 3.104c-.251.023-.501.05-.75.082m.75-.082a24.301 24.301 0 014.5 0m0 0v5.714c0 .597.237 1.17.659 1.591L19.8 15.3M14.25 3.104c.251.023.501.05.75.082M19.8 15.3l-1.57.393A9.065 9.065 0 0112 15a9.065 9.065 0 00-6.23-.693L5 14.5m14.8.8l1.402 1.402c1.232 1.232.65 3.318-1.067 3.611A48.309 48.309 0 0112 21c-2.773 0-5.491-.235-8.135-.687-1.718-.293-2.3-2.379-1.067-3.61L5 14.5" />
               </svg>
               Vector Search
@@ -669,7 +707,7 @@ const Documents = () => {
           {activeTab === "documents" && (
             <button
               onClick={() => setShowInsertModal(true)}
-              className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-colors"
+              className="px-3 py-2 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-colors"
             >
               <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
@@ -681,6 +719,7 @@ const Documents = () => {
           <button
             onClick={() => setCollToDelete(selectedCollection)}
             title="Drop Collection"
+            aria-label="Drop collection"
             className="p-1 text-slate-400 hover:text-red-600 rounded-lg hover:bg-slate-100 transition-colors"
           >
             <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -694,102 +733,42 @@ const Documents = () => {
           TAB 1: DOCUMENTS (Compass-style Filter & Table)
          ========================================== */}
       {activeTab === "documents" && (
-        <div className="flex-1 flex flex-col overflow-hidden">
-          {/* Compass-Style Query & Filter Bar (JavaScript Object Literal Syntax) */}
-          <div className="p-3 bg-white border-b border-slate-200">
-            <div className="flex items-center gap-2">
-              {/* Filter */}
-              <div className="flex-1 flex items-center bg-slate-50 border border-slate-200 rounded-md px-2.5 py-1 focus-within:border-emerald-500 focus-within:bg-white focus-within:ring-1 focus-within:ring-emerald-500/20 transition-all">
-                <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mr-2 font-mono">
-                  Filter
-                </span>
-                <input
-                  type="text"
-                  value={filterStr}
-                  onChange={(e) => setFilterStr(e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && handleApplyFilter()}
-                  placeholder="{ status: 'active' }"
-                  className="w-full bg-transparent text-xs font-mono text-slate-800 placeholder-slate-400 focus:outline-none"
-                />
-              </div>
-
-              {/* Document ID */}
-              <div className="w-56 flex items-center bg-slate-50 border border-slate-200 rounded-md px-2.5 py-1 focus-within:border-emerald-500 focus-within:bg-white focus-within:ring-1 focus-within:ring-emerald-500/20 transition-all">
-                <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mr-2 font-mono">
-                  ID
-                </span>
-                <input
-                  type="text"
-                  value={docIdInput}
-                  onChange={(e) => setDocIdInput(e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && handleApplyFilter()}
-                  placeholder="search by documentId..."
-                  className="w-full bg-transparent text-xs font-mono text-slate-800 placeholder-slate-400 focus:outline-none"
-                />
-                {docIdInput && (
-                  <button
-                    type="button"
-                    onClick={() => setDocIdInput("")}
-                    className="text-slate-400 hover:text-slate-600 text-xs ml-1"
-                    title="Clear ID"
-                  >
-                    ✕
-                  </button>
-                )}
-              </div>
-
-              {/* Sort */}
-              <div className="w-48 flex items-center bg-slate-50 border border-slate-200 rounded-md px-2.5 py-1 focus-within:border-emerald-500 focus-within:bg-white focus-within:ring-1 focus-within:ring-emerald-500/20 transition-all">
-                <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mr-2 font-mono">
-                  Sort
-                </span>
-                <input
-                  type="text"
-                  value={sortStr}
-                  onChange={(e) => setSortStr(e.target.value)}
-                  placeholder="{ _id: -1 }"
-                  className="w-full bg-transparent text-xs font-mono text-slate-800 placeholder-slate-400 focus:outline-none"
-                />
-              </div>
-
-              {/* Buttons */}
-              <button
-                onClick={handleApplyFilter}
-                className="px-4 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
-              >
-                Find
-              </button>
-
-              <button
-                onClick={handleResetFilter}
-                className="px-3 py-1.5 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium transition-colors cursor-pointer"
-              >
-                Reset
-              </button>
-
-              {/* Cards Indicator */}
-              <div className="flex items-center gap-2 text-xs text-slate-500 font-mono">
-                <span className="text-emerald-700 font-semibold">
-                  {documents.length} loaded
-                </span>
-                {queryLatency !== null && (
-                  <span>⚡ {queryLatency}ms</span>
-                )}
-              </div>
+        <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+          <div className="collection-filters shrink-0 border-b border-slate-200 bg-white px-5 py-3">
+            <label className="filter-expression flex min-w-0 items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 focus-within:border-brand-400 focus-within:ring-2 focus-within:ring-brand-100">
+              <span className="shrink-0 text-xs font-medium text-slate-500">Filter</span>
+              <input type="text" value={filterStr} onChange={(event) => setFilterStr(event.target.value)} onKeyDown={(event) => event.key === "Enter" && handleApplyFilter()} placeholder="{ status: 'active' }" className="min-w-0 w-full bg-transparent text-xs font-mono text-slate-800 focus:outline-none" />
+            </label>
+            <label className="flex min-w-0 items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 focus-within:border-brand-400 focus-within:ring-2 focus-within:ring-brand-100">
+              <span className="shrink-0 text-xs font-medium text-slate-500">ID</span>
+              <input type="text" value={docIdInput} onChange={(event) => setDocIdInput(event.target.value)} onKeyDown={(event) => event.key === "Enter" && handleApplyFilter()} placeholder="Document ID" className="min-w-0 w-full bg-transparent text-xs font-mono text-slate-800 focus:outline-none" />
+              {docIdInput && <button type="button" onClick={() => setDocIdInput("")} aria-label="Clear document ID" className="text-slate-500 hover:text-slate-900">×</button>}
+            </label>
+            <label className="flex min-w-0 items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 focus-within:border-brand-400 focus-within:ring-2 focus-within:ring-brand-100">
+              <span className="shrink-0 text-xs font-medium text-slate-500">Sort</span>
+              <input type="text" value={sortStr} onChange={(event) => setSortStr(event.target.value)} onKeyDown={(event) => event.key === "Enter" && handleApplyFilter()} placeholder="{ _id: -1 }" className="min-w-0 w-full bg-transparent text-xs font-mono text-slate-800 focus:outline-none" />
+            </label>
+            <div className="filter-actions flex items-center gap-2">
+              <button onClick={handleApplyFilter} className="rounded-lg bg-brand-600 px-4 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-brand-700">Find</button>
+              <button onClick={handleResetFilter} className="rounded-lg px-3 py-2 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100">Reset</button>
             </div>
+          </div>
+          <div className="flex shrink-0 items-center justify-between border-b border-slate-200/70 px-5 py-2 text-xs text-slate-500">
+            <span className="tabular-nums">{documents.length.toLocaleString()} of {totalDocs.toLocaleString()} documents</span>
+            {queryLatency !== null && <span className="tabular-nums">{queryLatency} ms</span>}
           </div>
 
           {/* Error Banner */}
           {error && (
             <div className="px-4 py-2 bg-red-50 border-b border-red-200 text-red-700 text-xs flex items-center justify-between">
               <span>{error}</span>
-              <button onClick={() => setError(null)} className="text-red-500 hover:text-red-700">✕</button>
+              <button aria-label="Dismiss error" onClick={() => setError(null)} className="text-red-500 hover:text-red-700">✕</button>
             </div>
           )}
 
           {/* Content Area: Table / JSON List with Drawer */}
-          <div className="flex-1 flex overflow-hidden">
-            <div className="flex-1 overflow-auto bg-white">
+          <div className="relative flex-1 min-h-0 flex overflow-hidden">
+            <div className="min-w-0 flex-1 overflow-auto bg-slate-50">
               {loading && documents.length === 0 ? (
                 <div className="p-8 text-center text-slate-400 text-xs font-mono">Loading documents...</div>
               ) : documents.length === 0 ? (
@@ -800,15 +779,14 @@ const Documents = () => {
               ) : (
                 /* Card-based Document View with Infinite Scroll */
                 <div className="p-4">
-                  <AnimatePresence>
                     {documents.map((doc, idx) => (
                       <DocumentCard
                         key={doc._id || doc.documentId || idx}
                         doc={doc}
                         idx={idx}
                         lastDocRef={idx === documents.length - 1 ? lastDocumentElementRef : null}
-                        isSelected={inspectorDoc?._id === doc._id}
-                        onInspect={(d) => setInspectorDoc(d)}
+                        isSelected={Boolean(inspectorDoc) && (inspectorDoc === doc || Boolean(doc._id || doc.documentId) && (inspectorDoc._id || inspectorDoc.documentId) === (doc._id || doc.documentId))}
+                        onInspect={inspectDocument}
                         onEdit={(d) => {
                           setSelectedDoc(d);
                           setShowUpdateModal(true);
@@ -820,13 +798,12 @@ const Documents = () => {
                         copyToClipboard={copyToClipboard}
                       />
                     ))}
-                  </AnimatePresence>
 
                   {/* Loading indicator for infinite scroll */}
                   {loadingMore && (
                     <div className="flex justify-center items-center py-4">
                       <svg
-                        className="animate-spin h-5 w-5 text-emerald-600"
+                        className="animate-spin h-5 w-5 text-brand-600"
                         xmlns="http://www.w3.org/2000/svg"
                         fill="none"
                         viewBox="0 0 24 24"
@@ -859,30 +836,45 @@ const Documents = () => {
             </div>
 
             {/* Side Document Inspector Drawer */}
+            <AnimatePresence initial={false}>
             {inspectorDoc && (
-              <div className="w-96 border-l border-slate-200 bg-white flex flex-col justify-between shrink-0 shadow-lg animate-slideIn">
+              <motion.aside
+                ref={inspectorRef}
+                tabIndex={-1}
+                aria-label="Document inspector"
+                onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); closeInspector(); } }}
+                initial={{ opacity: 0, x: reducedMotion ? 0 : 16 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: reducedMotion ? 0 : 16 }}
+                transition={{ duration: reducedMotion ? 0 : 0.2 }}
+                className="document-inspector border-l border-slate-200 bg-white flex flex-col justify-between shrink-0 outline-none"
+              >
                 <div className="p-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
                   <div className="min-w-0">
-                    <h3 className="text-xs font-bold text-slate-800">Document Inspector</h3>
+                    <h3 className="text-xs font-semibold text-slate-800">Document Inspector</h3>
                     <div className="flex items-center gap-1.5 mt-0.5">
-                      <p className="text-[10px] font-mono text-slate-400 truncate">
+                      <p className="text-xs font-mono text-slate-400 truncate">
                         ID: {inspectorDoc._id || inspectorDoc.documentId}
                       </p>
                       <button
                         type="button"
-                        onClick={() => {
+                        onClick={async () => {
                           const id = String(inspectorDoc._id || inspectorDoc.documentId || "");
-                          if (id) {
-                            navigator.clipboard?.writeText(id);
+                          if (!id) return;
+                          try {
+                            await navigator.clipboard.writeText(id);
                             setCopiedInspectorId(true);
-                            setTimeout(() => setCopiedInspectorId(false), 1500);
+                          } catch {
+                            setError("Could not copy the document ID.");
                           }
                         }}
-                        className="p-0.5 rounded text-slate-400 hover:text-emerald-700 hover:bg-slate-200 transition-colors shrink-0 cursor-pointer"
+                        onBlur={() => setCopiedInspectorId(false)}
+                        aria-label={copiedInspectorId ? "Document ID copied" : "Copy document ID"}
+                        className="p-0.5 rounded text-slate-400 hover:text-brand-700 hover:bg-slate-200 transition-colors shrink-0 cursor-pointer"
                         title={copiedInspectorId ? "Copied!" : "Copy ID"}
                       >
                         {copiedInspectorId ? (
-                          <svg className="w-3 h-3 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                          <svg className="w-3 h-3 text-brand-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
                           </svg>
                         ) : (
@@ -894,7 +886,8 @@ const Documents = () => {
                     </div>
                   </div>
                   <button
-                    onClick={() => setInspectorDoc(null)}
+                    aria-label="Close document inspector"
+                    onClick={closeInspector}
                     className="p-1 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-200 cursor-pointer"
                   >
                     ✕
@@ -921,13 +914,14 @@ const Documents = () => {
                       setSelectedDoc(inspectorDoc);
                       setShowUpdateModal(true);
                     }}
-                    className="px-3 py-1.5 rounded-md text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 transition-colors cursor-pointer"
+                    className="px-3 py-1.5 rounded-md text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 transition-colors cursor-pointer"
                   >
                     Edit Document
                   </button>
                 </div>
-              </div>
+              </motion.aside>
             )}
+            </AnimatePresence>
           </div>
         </div>
       )}
@@ -936,21 +930,21 @@ const Documents = () => {
           TAB 2: QUERY CONSOLE
          ========================================== */}
       {activeTab === "query" && (
-        <div className="flex-1 flex flex-col overflow-hidden p-4 bg-slate-50">
-          <div className="mb-3 flex items-center justify-between">
+        <div className="flex-1 min-h-0 flex flex-col overflow-y-auto p-5 bg-slate-50">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 shrink-0">
             <div>
-              <h2 className="text-sm font-bold text-slate-800">Interactive Query Console</h2>
+              <h2 className="text-sm font-semibold text-slate-800">Interactive Query Console</h2>
               <p className="text-xs text-slate-500">
-                Run JavaScript queries or aggregations against <span className="font-mono font-semibold text-emerald-700">{selectedCollection}</span>.
+                Run JavaScript queries or aggregations against <span className="font-mono font-semibold text-brand-700">{selectedCollection}</span>.
               </p>
             </div>
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => setShowSavedModal(true)}
-                className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:border-emerald-500 hover:text-emerald-700 text-slate-700 text-xs font-semibold flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
+                className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:border-brand-500 hover:text-brand-700 text-slate-700 text-xs font-semibold flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
               >
-                <svg className="w-3.5 h-3.5 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <svg className="w-3.5 h-3.5 text-brand-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z" />
                 </svg>
                 Saved
@@ -958,7 +952,7 @@ const Documents = () => {
               <button
                 type="button"
                 onClick={() => setShowHistoryModal(true)}
-                className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:border-emerald-500 hover:text-emerald-700 text-slate-700 text-xs font-semibold flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
+                className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:border-brand-500 hover:text-brand-700 text-slate-700 text-xs font-semibold flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
               >
                 <svg className="w-3.5 h-3.5 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -968,26 +962,26 @@ const Documents = () => {
               <button
                 onClick={handleRunConsoleQuery}
                 disabled={consoleRunning}
-                className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
+                className="px-4 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 disabled:bg-slate-300 text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
               >
                 <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
                 </svg>
-                {consoleRunning ? "Running..." : "Run Query (Ctrl+Enter)"}
+                {consoleRunning ? "Running..." : `Run Query (${shortcutModifier}+Enter)`}
               </button>
             </div>
           </div>
 
           {/* Quick Example Query Pills */}
-          <div className="flex items-center gap-1.5 flex-wrap mb-3">
-            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mr-1">Examples:</span>
+          <div className="flex shrink-0 items-center gap-1.5 flex-wrap mb-3">
+            <span className="text-xs font-semibold text-slate-500 mr-1">Examples:</span>
             {queryExamples.map((ex) => (
               <button
                 key={ex.label}
                 type="button"
                 onClick={() => setConsoleQuery(ex.code)}
                 title={ex.code}
-                className="px-2.5 py-0.5 rounded-full border border-slate-200 bg-white hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700 text-slate-600 text-[11px] font-medium transition-colors cursor-pointer"
+                className="px-2.5 py-0.5 rounded-full border border-slate-200 bg-white hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700 text-slate-600 text-xs font-medium transition-colors cursor-pointer"
               >
                 {ex.label}
               </button>
@@ -995,7 +989,7 @@ const Documents = () => {
           </div>
 
           {/* QueryEditor with full autocomplete & diagnostics */}
-          <div className="mb-2">
+          <div className="mb-2 shrink-0">
             <QueryEditor
               value={consoleQuery}
               onChange={setConsoleQuery}
@@ -1009,25 +1003,25 @@ const Documents = () => {
           </div>
 
           {/* Keyboard hints */}
-          <div className="flex items-center gap-2 text-xs text-slate-500 mb-3 font-sans">
-            <kbd className="px-1.5 py-0.5 rounded border border-slate-200 bg-white font-mono text-[11px]">Ctrl</kbd>
+          <div className="flex shrink-0 flex-wrap items-center gap-2 text-xs text-slate-500 mb-3 font-sans">
+            <kbd className="px-1.5 py-0.5 rounded border border-slate-200 bg-white font-mono text-xs">{shortcutModifier}</kbd>
             <span>+</span>
-            <kbd className="px-1.5 py-0.5 rounded border border-slate-200 bg-white font-mono text-[11px]">Space</kbd>
+            <kbd className="px-1.5 py-0.5 rounded border border-slate-200 bg-white font-mono text-xs">Space</kbd>
             <span>suggestions</span>
             <span className="mx-1">•</span>
-            <kbd className="px-1.5 py-0.5 rounded border border-slate-200 bg-white font-mono text-[11px]">Ctrl</kbd>
+            <kbd className="px-1.5 py-0.5 rounded border border-slate-200 bg-white font-mono text-xs">{shortcutModifier}</kbd>
             <span>+</span>
-            <kbd className="px-1.5 py-0.5 rounded border border-slate-200 bg-white font-mono text-[11px]">Enter</kbd>
+            <kbd className="px-1.5 py-0.5 rounded border border-slate-200 bg-white font-mono text-xs">Enter</kbd>
             <span>run query</span>
           </div>
 
           {/* Query Results */}
-          <div className="flex-1 flex flex-col min-h-0 bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
+          <div className="flex-1 flex flex-col min-h-60 bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
             <div className="px-4 py-2 bg-slate-100 border-b border-slate-200 flex items-center justify-between text-xs text-slate-700 font-medium">
               <span>Query Results</span>
               {consoleResults && (
-                <span className="font-mono text-emerald-700 font-semibold">
-                  ⚡ {consoleResults.executionTime} • {consoleResults.count} matches
+                <span className="font-mono text-brand-700 font-semibold">
+                  {consoleResults.executionTime} • {consoleResults.count} matches
                 </span>
               )}
             </div>
@@ -1039,7 +1033,7 @@ const Documents = () => {
                 <ObjectView value={consoleResults.data} maxHeight={500} />
               ) : (
                 <div className="text-center py-12 text-slate-400 text-xs font-mono">
-                  Write a query above and press "Run Query" (Ctrl+Enter)
+                  Write a query above and press “Run Query” ({shortcutModifier}+Enter)
                 </div>
               )}
             </div>

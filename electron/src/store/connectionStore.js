@@ -1,5 +1,7 @@
 import { create } from "zustand";
 
+const MAX_LATENCY_SAMPLES = 60;
+
 /**
  * Connection store — persisted via AxioDB embedded in the main process.
  *
@@ -96,6 +98,9 @@ export const useConnectionStore = create((set, get) => ({
   connectionError: null,
   pingLatency: null,
   serverVersion: null,
+  connectionSession: 0,
+  connectedAt: null,
+  latencySamples: [],
 
   savedConnections: [],
   hasSeenWelcome: true, // optimistic default, loaded async on init
@@ -116,7 +121,26 @@ export const useConnectionStore = create((set, get) => ({
 
   setConnectionParams: (params) => set((state) => ({ ...state, ...params })),
 
-  setIsConnected: (isConnected) => set({ isConnected }),
+  setIsConnected: (isConnected) => set((state) => {
+    if (state.isConnected === isConnected) return state;
+    return {
+      isConnected,
+      connectionSession: isConnected ? state.connectionSession + 1 : state.connectionSession,
+      connectedAt: isConnected ? Date.now() : null,
+      latencySamples: [],
+      pingLatency: null,
+    };
+  }),
+
+  /** Late responses from a previous connection never enter the active session. */
+  recordLatencySample: (session, latency) => set((state) => {
+    if (!state.isConnected || state.connectionSession !== session) return state;
+    const value = Number.isFinite(latency) && latency >= 0 ? latency : null;
+    return {
+      pingLatency: value,
+      latencySamples: [...state.latencySamples, { timestamp: Date.now(), latency: value }].slice(-MAX_LATENCY_SAMPLES),
+    };
+  }),
   setIsConnecting: (isConnecting) => set({ isConnecting }),
   setConnectionError: (connectionError) => set({ connectionError }),
   setPingLatency: (pingLatency) => set({ pingLatency }),
@@ -199,8 +223,8 @@ export const useConnectionStore = create((set, get) => ({
     if (window.electronAPI?.clearCookies) {
       window.electronAPI.clearCookies();
     }
+    get().setIsConnected(false);
     set({
-      isConnected: false,
       isConnecting: false,
       connectionError: null,
       pingLatency: null,

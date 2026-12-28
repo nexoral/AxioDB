@@ -77,11 +77,11 @@ const MetricCard = ({
     <Card className='p-5'>
       <div className='flex items-start justify-between gap-3'>
         <div className='min-w-0'>
-          <p className='text-xs font-medium uppercase tracking-wide text-ink-500'>{label}</p>
+          <p className='text-xs font-medium text-ink-500'>{label}</p>
           {loading
             ? <Skeleton className='mt-2 h-8 w-24' />
             : (
-              <p className='mt-1.5 flex items-baseline gap-1 text-2xl font-bold tabular-nums text-ink-900'>
+              <p className='mt-1.5 flex items-baseline gap-1 text-3xl font-semibold tabular-nums text-ink-900'>
                 {animated.toLocaleString(undefined, {
                   minimumFractionDigits: decimals,
                   maximumFractionDigits: decimals
@@ -91,7 +91,7 @@ const MetricCard = ({
               )}
         </div>
         {icon && (
-          <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${ACCENTS[accent]}`}>
+          <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${ACCENTS[accent]}`}>
             {icon}
           </span>
         )}

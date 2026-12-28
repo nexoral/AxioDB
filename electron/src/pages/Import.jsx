@@ -1,10 +1,22 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import apiClient from "../api/client";
 import authApi from "../api/authApi";
 import { useConnectionStore } from "../store/connectionStore";
 import { useDbStore } from "../store/dbStore";
 import { formatBytes } from "../utils/format";
+import {
+  ArchiveIcon,
+  CheckCircleIcon,
+  DatabaseIcon,
+  DocumentTextIcon,
+  DownloadIcon,
+  ExclamationCircleIcon,
+  FolderOpenIcon,
+  InformationCircleIcon,
+  UploadIcon,
+  XIcon,
+} from "@heroicons/react/outline";
 
 const Import = () => {
   const [selectedFile, setSelectedFile] = useState(null); // { name, size, filePath?, rawFile? }
@@ -184,336 +196,239 @@ const Import = () => {
     }
   };
 
-  useEffect(() => {
-    if (!databases.length && !loadingDatabases) {
-      fetchDatabases();
-    }
-  }, [databases, loadingDatabases, fetchDatabases]);
-
   return (
-    <div className="flex-1 overflow-y-auto bg-slate-50 p-6 md:p-8">
+    <div className="min-h-0 min-w-0 flex-1 overflow-y-auto bg-ink-50 px-5 py-6 sm:px-7 xl:px-9">
       <motion.div
-        initial={{ opacity: 0, y: 15 }}
+        initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.3 }}
-        className="max-w-3xl mx-auto space-y-6"
+        transition={{ duration: 0.22 }}
+        className="mx-auto w-full max-w-[120rem]"
       >
-        {/* Header */}
-        <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm">
-          <div className="flex items-center gap-4">
-            <div className="h-12 w-12 rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-200 flex items-center justify-center shrink-0">
-              <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
-              </svg>
-            </div>
-            <div>
-              <h1 className="text-xl font-bold text-slate-900">Import Database Archive</h1>
-              <p className="text-xs text-slate-500 mt-1">
-                Restore or clone an AxioDB database from a previously exported <span className="font-mono text-slate-700">.tar.gz</span> or <span className="font-mono text-slate-700">.zip</span> backup archive.
-              </p>
-            </div>
+        <header className="mb-6 flex items-end justify-between gap-5">
+          <div>
+            <p className="text-sm font-medium text-brand-700">Data movement</p>
+            <h1 className="mt-1 text-2xl font-semibold tracking-tight text-ink-900">Import &amp; export</h1>
+            <p className="mt-1 text-sm text-ink-500">Restore an archive or download a database backup.</p>
           </div>
-        </div>
-
-        {/* Drop Zone */}
-        <div
-          onDragEnter={handleDrag}
-          onDragLeave={handleDrag}
-          onDragOver={handleDrag}
-          onDrop={handleDrop}
-          className={`relative border-2 border-dashed rounded-2xl p-8 text-center transition-all bg-white shadow-sm ${
-            dragActive
-              ? "border-emerald-500 bg-emerald-50/40 ring-4 ring-emerald-500/10"
-              : selectedFile
-              ? "border-emerald-400 bg-emerald-50/20"
-              : "border-slate-300 hover:border-slate-400"
-          }`}
-        >
-          <input
-            type="file"
-            id="archive-input"
-            className="hidden"
-            accept=".zip,.tar,.tar.gz,.tgz"
-            onChange={handleInputSelect}
-            disabled={uploading}
-          />
-
-          <AnimatePresence mode="wait">
-            {!selectedFile ? (
-              <motion.div
-                key="prompt"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                className="py-4 space-y-4"
-              >
-                <div className="h-16 w-16 mx-auto rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center">
-                  <svg className="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
-                  </svg>
-                </div>
-
-                <div>
-                  <p className="text-sm font-semibold text-slate-700">
-                    Drag and drop your database archive here
-                  </p>
-                  <p className="text-xs text-slate-400 mt-1">
-                    Supports <span className="font-mono">.tar.gz</span>, <span className="font-mono">.tgz</span>, <span className="font-mono">.tar</span>, <span className="font-mono">.zip</span>
-                  </p>
-                </div>
-
-                <div className="flex items-center justify-center pt-2">
-                  <button
-                    type="button"
-                    onClick={handleNativeSelect}
-                    className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg shadow-sm transition-all cursor-pointer flex items-center gap-2"
-                  >
-                    <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 19a2 2 0 01-2-2V7a2 2 0 012-2h4l2 2h4a2 2 0 012 2v1M5 19h14a2 2 0 002-2v-5a2 2 0 00-2-2H9a2 2 0 00-2 2v5a2 2 0 01-2 2z" />
-                    </svg>
-                    Browse Local File
-                  </button>
-                </div>
-              </motion.div>
-            ) : (
-              <motion.div
-                key="selected"
-                initial={{ opacity: 0, scale: 0.98 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0 }}
-                className="flex items-center justify-between p-4 bg-white border border-slate-200 rounded-xl shadow-xs"
-              >
-                <div className="flex items-center gap-3 text-left">
-                  <div className="h-10 w-10 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
-                    <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                    </svg>
-                  </div>
-                  <div>
-                    <p className="text-sm font-semibold text-slate-900">{selectedFile.name}</p>
-                    <p className="text-xs text-slate-500 font-mono">
-                      {formatBytes(selectedFile.size)}
-                      {selectedFile.filePath && (
-                        <span className="text-slate-400 ml-2">({selectedFile.filePath})</span>
-                      )}
-                    </p>
-                  </div>
-                </div>
-
-                {!uploading && (
-                  <button
-                    type="button"
-                    onClick={removeFile}
-                    className="p-1.5 text-slate-400 hover:text-red-600 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
-                    title="Remove file"
-                  >
-                    <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                    </svg>
-                  </button>
-                )}
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </div>
-
-        {/* Status Messages */}
-        <AnimatePresence>
-          {uploadStatus === "success" && (
-            <motion.div
-              initial={{ opacity: 0, y: 5 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0 }}
-              className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center gap-3"
-            >
-              <svg className="w-5 h-5 shrink-0 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-              </svg>
-              <div>
-                <p className="font-semibold text-emerald-900">Import Successful</p>
-                <p className="text-emerald-700 mt-0.5">{successMessage}</p>
-              </div>
-            </motion.div>
-          )}
-
-          {uploadStatus === "error" && (
-            <motion.div
-              initial={{ opacity: 0, y: 5 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0 }}
-              className="p-4 rounded-xl bg-red-50 border border-red-200 text-red-800 text-xs flex items-center gap-3"
-            >
-              <svg className="w-5 h-5 shrink-0 text-red-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
-              <div>
-                <p className="font-semibold text-red-900">Import Failed</p>
-                <p className="text-red-700 mt-0.5">{errorMessage}</p>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-
-        {/* Action Button */}
-        <div>
-          <button
-            type="button"
-            onClick={handleUpload}
-            disabled={!selectedFile || uploading}
-            className="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs shadow-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer flex items-center justify-center gap-2"
-          >
-            {uploading ? (
-              <>
-                <svg className="animate-spin h-4 w-4 text-white" fill="none" viewBox="0 0 24 24">
-                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" />
-                </svg>
-                Streaming Archive to AxioDB Server...
-              </>
-            ) : (
-              <>
-                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
-                </svg>
-                Import Archive
-              </>
-            )}
-          </button>
-         </div>
-
-        {/* Export Status */}
-        <AnimatePresence>
-          {exportStatus === "success" && exportSuccess && (
-            <motion.div
-              initial={{ opacity: 0, y: 5 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0 }}
-              className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center gap-3"
-            >
-              <svg className="w-5 h-5 shrink-0 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-              </svg>
-              <span className="font-semibold text-emerald-900">{exportSuccess}</span>
-            </motion.div>
-          )}
-
-          {exportStatus === "error" && exportError && (
-            <motion.div
-              initial={{ opacity: 0, y: 5 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0 }}
-              className="p-4 rounded-xl bg-red-50 border border-red-200 text-red-800 text-xs flex items-center gap-3"
-            >
-              <svg className="w-5 h-5 shrink-0 text-red-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
-              <span className="font-semibold text-red-900">{exportError}</span>
-            </motion.div>
-          )}
-        </AnimatePresence>
-
-        {/* Informational Card */}
-        <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-xs">
-          <h2 className="text-xs font-bold text-slate-800 uppercase tracking-wider mb-3">Guidelines & Behavior</h2>
-          <ul className="space-y-2 text-xs text-slate-600">
-            <li className="flex items-start gap-2">
-              <span className="text-emerald-500 font-bold">•</span>
-              <span>Archives are extracted securely on the AxioDB server directly into the configured data directory.</span>
-            </li>
-            <li className="flex items-start gap-2">
-              <span className="text-emerald-500 font-bold">•</span>
-              <span>Databases with existing names are preserved or handled per server safety policies.</span>
-            </li>
-            <li className="flex items-start gap-2">
-              <span className="text-emerald-500 font-bold">•</span>
-              <span>Once import completes, the database tree in the Explorer sidebar automatically updates.</span>
-            </li>
-          </ul>
-        </div>
-      </motion.div>
-
-      {/* Export Databases Section */}
-      <motion.div
-        initial={{ opacity: 0, y: 15 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.3, delay: 0.2 }}
-        className="max-w-3xl mx-auto mt-8 space-y-4"
-      >
-        <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
-          <div className="flex items-center gap-3 mb-4">
-            <div className="h-10 w-10 rounded-xl bg-amber-50 text-amber-600 border border-amber-200 flex items-center justify-center shrink-0">
-              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1M12 12V2m0 0l-4 4m4-4l4 4M5 12h14" />
-              </svg>
-            </div>
-            <div>
-              <h2 className="text-lg font-bold text-slate-900">Export Databases</h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Download a compressed backup of any database as a <span className="font-mono text-slate-700">.tar.gz</span> archive.
-              </p>
-            </div>
+          <div className="hidden items-center gap-2 rounded-lg border border-ink-200 bg-white px-3 py-2 text-xs text-ink-500 sm:flex">
+            <ArchiveIcon className="h-4 w-4 text-ink-400" aria-hidden="true" />
+            <span>ZIP, TAR, TAR.GZ, TGZ</span>
           </div>
+        </header>
 
-          {loadingDatabases ? (
-            <div className="space-y-3">
-              {[0, 1, 2].map((i) => (
-                <div key={i} className="h-12 bg-slate-100 rounded-lg animate-pulse" />
-              ))}
-            </div>
-          ) : databases.length === 0 ? (
-            <div className="text-center py-8">
-              <div className="h-10 w-10 rounded-xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
-                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z" />
-                </svg>
+        <div className="grid items-start gap-5" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 25rem), 1fr))" }}>
+          <section className="overflow-hidden rounded-2xl border border-ink-200 bg-white shadow-card">
+            <div className="flex items-start gap-3 border-b border-ink-200 px-5 py-4">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
+                <UploadIcon className="h-5 w-5" aria-hidden="true" />
               </div>
-              <p className="text-xs text-slate-500">No databases available for export.</p>
+              <div>
+                <h2 className="text-base font-semibold text-ink-900">Import an archive</h2>
+                <p className="mt-0.5 text-sm text-ink-500">Choose a backup file to restore on this server.</p>
+              </div>
             </div>
-          ) : (
-            <div className="space-y-2">
-              {databases.map((dbName) => (
-                <motion.div
-                  key={dbName}
-                  initial={{ opacity: 0, x: -10 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ duration: 0.2, delay: 0.05 * databases.indexOf(dbName) }}
-                  className="flex items-center justify-between p-3 rounded-xl border border-slate-200 hover:bg-slate-50 hover:border-emerald-200 transition-all group"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="h-8 w-8 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
-                      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <ellipse cx="12" cy="6" rx="8" ry="3" />
-                        <path d="M4 6v12c0 1.66 3.58 3 8 3s8-1.34 8-3V6" />
-                      </svg>
+
+            <div className="space-y-4 p-5">
+              <input
+                type="file"
+                id="archive-input"
+                className="hidden"
+                accept=".zip,.tar,.tar.gz,.tgz"
+                onChange={handleInputSelect}
+                disabled={uploading}
+              />
+              <div
+                onDragEnter={handleDrag}
+                onDragLeave={handleDrag}
+                onDragOver={handleDrag}
+                onDrop={handleDrop}
+                className={`rounded-xl border border-dashed p-5 transition-colors ${
+                  dragActive
+                    ? "border-brand-500 bg-brand-50/70"
+                    : selectedFile
+                      ? "border-brand-300 bg-brand-50/30"
+                      : "border-ink-300 bg-ink-50/70 hover:border-ink-400"
+                }`}
+              >
+                <AnimatePresence mode="wait">
+                  {!selectedFile ? (
+                    <motion.div
+                      key="prompt"
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      className="flex min-h-40 flex-col items-center justify-center text-center"
+                    >
+                      <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-white text-brand-700 shadow-sm ring-1 ring-ink-200">
+                        <FolderOpenIcon className="h-6 w-6" aria-hidden="true" />
+                      </div>
+                      <p className="text-sm font-medium text-ink-800">Drop a backup archive here</p>
+                      <p className="mt-1 text-xs text-ink-500">or choose a file from your computer</p>
+                      <button
+                        type="button"
+                        onClick={handleNativeSelect}
+                        className="mt-4 inline-flex h-10 items-center gap-2 rounded-lg bg-brand-600 px-4 text-sm font-medium text-white shadow-sm transition-colors hover:bg-brand-700 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2"
+                      >
+                        <FolderOpenIcon className="h-4 w-4" aria-hidden="true" />
+                        Browse files
+                      </button>
+                    </motion.div>
+                  ) : (
+                    <motion.div
+                      key="selected"
+                      initial={{ opacity: 0, y: 4 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0 }}
+                      className="flex min-h-40 flex-col justify-between gap-5"
+                    >
+                      <div className="flex min-w-0 items-start gap-3">
+                        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
+                          <DocumentTextIcon className="h-5 w-5" aria-hidden="true" />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="break-all text-sm font-medium text-ink-900">{selectedFile.name}</p>
+                          <p className="mt-1 text-xs text-ink-500">Archive · {formatBytes(selectedFile.size)}</p>
+                          {selectedFile.filePath && (
+                            <p className="mt-1 truncate font-mono text-xs text-ink-400" title={selectedFile.filePath}>
+                              {selectedFile.filePath}
+                            </p>
+                          )}
+                        </div>
+                        {!uploading && (
+                          <button
+                            type="button"
+                            onClick={removeFile}
+                            className="rounded-lg p-2 text-ink-400 transition-colors hover:bg-white hover:text-danger-600 focus:outline-none focus:ring-2 focus:ring-brand-500"
+                            title="Remove file"
+                            aria-label="Remove selected archive"
+                          >
+                            <XIcon className="h-4 w-4" aria-hidden="true" />
+                          </button>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2 border-t border-ink-200 pt-3 text-xs text-ink-500">
+                        <CheckCircleIcon className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
+                        <span>File ready to send to AxioDB</span>
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 text-xs text-ink-500">
+                <span className="font-medium text-ink-600">Accepted formats</span>
+                {[".tar.gz", ".tgz", ".tar", ".zip"].map((format) => (
+                  <span key={format} className="rounded-md border border-ink-200 bg-white px-2 py-1 font-mono text-ink-600">{format}</span>
+                ))}
+              </div>
+
+              <AnimatePresence>
+                {uploadStatus && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0 }}
+                    role={uploadStatus === "error" ? "alert" : "status"}
+                    className={`flex items-start gap-2.5 rounded-lg border px-3.5 py-3 text-sm ${uploadStatus === "success" ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-danger-200 bg-danger-50 text-danger-700"}`}
+                  >
+                    {uploadStatus === "success" ? <CheckCircleIcon className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" aria-hidden="true" /> : <ExclamationCircleIcon className="mt-0.5 h-5 w-5 shrink-0 text-danger-600" aria-hidden="true" />}
+                    <div>
+                      <p className="font-medium">{uploadStatus === "success" ? "Import complete" : "Import failed"}</p>
+                      <p className="mt-0.5 opacity-90">{uploadStatus === "success" ? successMessage : errorMessage}</p>
                     </div>
-                    <span className="font-mono text-sm text-slate-900 truncate">{dbName}</span>
-                  </div>
-                  <button
-                    onClick={() => handleExportDatabase(dbName)}
-                    disabled={exportingDb === dbName}
-                    className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer flex items-center gap-1.5 shadow-sm"
-                  >
-                    {exportingDb === dbName ? (
-                      <>
-                        <svg className="animate-spin h-3.5 w-3.5" fill="none" viewBox="0 0 24 24">
-                          <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                          <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" />
-                        </svg>
-                        Exporting...
-                      </>
-                    ) : (
-                      <>
-                        <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1M12 12V2m0 0l-4 4m4-4l4 4M5 12h14" />
-                        </svg>
-                        Export
-                      </>
-                    )}
-                  </button>
-                </motion.div>
-              ))}
+                  </motion.div>
+                )}
+              </AnimatePresence>
+
+              <div className="flex flex-col gap-3 border-t border-ink-200 pt-4 sm:flex-row sm:items-center sm:justify-between">
+                <p className="flex items-start gap-2 text-xs leading-5 text-ink-500">
+                  <InformationCircleIcon className="mt-0.5 h-4 w-4 shrink-0 text-ink-400" aria-hidden="true" />
+                  <span>Server extracts into its configured data directory; existing database names follow its safety policy. Explorer refreshes when the import finishes.</span>
+                </p>
+                <button
+                  type="button"
+                  onClick={handleUpload}
+                  disabled={!selectedFile || uploading}
+                  className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-lg bg-brand-600 px-5 text-sm font-medium text-white shadow-sm transition-colors hover:bg-brand-700 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:bg-ink-300 disabled:shadow-none"
+                >
+                  {uploading ? <><span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" aria-hidden="true" />Importing archive</> : <><UploadIcon className="h-4 w-4" aria-hidden="true" />Import archive</>}
+                </button>
+              </div>
             </div>
-          )}
+          </section>
+
+          <section className="overflow-hidden rounded-2xl border border-ink-200 bg-white shadow-card">
+            <div className="flex items-start gap-3 border-b border-ink-200 px-5 py-4">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-ink-100 text-ink-700">
+                <DownloadIcon className="h-5 w-5" aria-hidden="true" />
+              </div>
+              <div>
+                <h2 className="text-base font-semibold text-ink-900">Export a database</h2>
+                <p className="mt-0.5 text-sm text-ink-500">Create a compressed <span className="font-mono text-ink-700">.tar.gz</span> backup.</p>
+              </div>
+            </div>
+
+            <div className="p-5">
+              <AnimatePresence>
+                {exportStatus && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0 }}
+                    role={exportStatus === "error" ? "alert" : "status"}
+                    className={`mb-4 flex items-start gap-2.5 rounded-lg border px-3.5 py-3 text-sm ${exportStatus === "success" ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-danger-200 bg-danger-50 text-danger-700"}`}
+                  >
+                    {exportStatus === "success" ? <CheckCircleIcon className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" aria-hidden="true" /> : <ExclamationCircleIcon className="mt-0.5 h-5 w-5 shrink-0 text-danger-600" aria-hidden="true" />}
+                    <p>{exportStatus === "success" ? exportSuccess : exportError}</p>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+
+              {loadingDatabases ? (
+                <div className="space-y-2.5" aria-label="Loading databases">
+                  {[0, 1, 2].map((index) => <div key={index} className="h-14 animate-pulse rounded-xl border border-ink-100 bg-ink-50" />)}
+                </div>
+              ) : databases.length === 0 ? (
+                <div className="flex min-h-56 flex-col items-center justify-center rounded-xl border border-dashed border-ink-200 bg-ink-50/60 px-6 text-center">
+                  <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-white text-ink-400 ring-1 ring-ink-200">
+                    <DatabaseIcon className="h-5 w-5" aria-hidden="true" />
+                  </div>
+                  <p className="text-sm font-medium text-ink-800">No databases to export</p>
+                  <p className="mt-1 max-w-xs text-xs leading-5 text-ink-500">Create or connect to a database, then return here to download a backup.</p>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {databases.map((dbName) => (
+                    <motion.div
+                      key={dbName}
+                      initial={{ opacity: 0, y: 4 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.18 }}
+                      className="flex min-w-0 items-center justify-between gap-3 rounded-xl border border-ink-200 px-3.5 py-3 transition-colors hover:border-ink-300 hover:bg-ink-50/70"
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-ink-100 text-ink-600">
+                          <DatabaseIcon className="h-4 w-4" aria-hidden="true" />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-medium text-ink-900" title={dbName}>{dbName}</p>
+                          <p className="mt-0.5 text-xs text-ink-500">Database backup</p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleExportDatabase(dbName)}
+                        disabled={exportingDb === dbName}
+                        className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-ink-300 bg-white px-3 text-sm font-medium text-ink-700 shadow-xs transition-colors hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700 focus:outline-none focus:ring-2 focus:ring-brand-500 disabled:cursor-not-allowed disabled:opacity-60"
+                      >
+                        {exportingDb === dbName ? <><span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-brand-300 border-t-brand-700" aria-hidden="true" />Exporting</> : <><DownloadIcon className="h-4 w-4" aria-hidden="true" />Export</>}
+                      </button>
+                    </motion.div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </section>
         </div>
       </motion.div>
     </div>

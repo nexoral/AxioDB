@@ -3,18 +3,18 @@ import { tokenize } from './queryLanguage'
 
 /** Light VS Code / GitHub Light palette */
 const TOKEN_COLORS = {
-  key: '#0284c7', // sky-600
+  key: 'var(--color-brand-700)',
   operator: '#9333ea', // purple-600
   string: '#15803d', // green-700
   number: '#b45309', // amber-700
   literal: '#0369a1', // cyan-700
   method: '#7c3aed', // violet-600
   identifier: '#0f766e', // teal-700
-  punctuation: '#475569', // slate-600
+  punctuation: 'var(--color-ink-600)',
   space: 'inherit'
 }
 
-const FONT = '13px/20px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
+const FONT = '13px/20px var(--font-mono)'
 const PADDING_Y = 10
 const PADDING_X = 12
 const GUTTER = 38
@@ -40,7 +40,7 @@ function useHighlighted (value, diagnostics) {
               color: TOKEN_COLORS[token.type] ?? TOKEN_COLORS.punctuation,
               textDecoration: diagnostic ? 'underline wavy' : undefined,
               textDecorationColor: diagnostic
-                ? diagnostic.severity === 'error' ? '#dc2626' : '#d97706'
+                ? diagnostic.severity === 'error' ? 'var(--color-danger-600)' : 'var(--color-warn-500)'
                 : undefined,
               textUnderlineOffset: diagnostic ? '3px' : undefined
             }}
@@ -215,8 +215,8 @@ const CodeEditor = ({
   const caretLine = value.slice(0, suggestions.replaceFrom).split('\n').length - 1
   const caretColumn =
     suggestions.replaceFrom - (value.lastIndexOf('\n', suggestions.replaceFrom - 1) + 1)
-  const popupTop = PADDING_Y + (caretLine + 1) * LINE_HEIGHT - scrollTop + 4
-  const popupLeft = Math.min(GUTTER + PADDING_X + caretColumn * 7.22, 340)
+  const popupTop = Math.max(PADDING_Y, PADDING_Y + (caretLine + 1) * LINE_HEIGHT - scrollTop + 4)
+  const popupLeft = GUTTER + PADDING_X + caretColumn * 7.22
 
   const layerStyle = {
     font: FONT,
@@ -225,22 +225,16 @@ const CodeEditor = ({
   }
 
   return (
-    <div className='relative'>
-      <div
-        className='relative overflow-hidden rounded-lg border border-slate-200 shadow-xs bg-slate-50'
-      >
+    <div className='min-w-0'>
+      <div className='relative rounded-lg border border-ink-300 bg-white transition-shadow focus-within:border-brand-400 focus-within:ring-2 focus-within:ring-brand-100'>
         {/* Line-number gutter */}
         <div
           aria-hidden='true'
-          className='absolute bottom-0 left-0 top-0 select-none text-right'
+          className='pointer-events-none absolute inset-y-0 left-0 z-10 select-none overflow-hidden rounded-l-lg border-r border-ink-200 bg-ink-100 text-right text-ink-500'
           style={{
             width: GUTTER,
             padding: `${PADDING_Y}px 8px 0 0`,
-            font: FONT,
-            color: '#94a3b8',
-            background: '#f1f5f9',
-            borderRight: '1px solid #e2e8f0',
-            zIndex: 2
+            font: FONT
           }}
         >
           <div style={{ transform: `translateY(-${scrollTop}px)` }}>
@@ -254,8 +248,8 @@ const CodeEditor = ({
         <pre
           ref={highlightRef}
           aria-hidden='true'
-          className='m-0 overflow-hidden whitespace-pre-wrap break-words'
-          style={{ ...layerStyle, minHeight, maxHeight, color: '#0f172a' }}
+          className='m-0 overflow-hidden whitespace-pre-wrap break-words text-ink-900'
+          style={{ ...layerStyle, minHeight, maxHeight }}
         >
           {highlighted}
           {'\n'}
@@ -269,24 +263,23 @@ const CodeEditor = ({
           onKeyDown={handleKeyDown}
           onSelect={handleSelect}
           onScroll={(event) => setScrollTop(event.target.scrollTop)}
-          onBlur={() => setTimeout(closeSuggestions, 120)}
+          onBlur={closeSuggestions}
           spellCheck='false'
           autoComplete='off'
           autoCorrect='off'
           autoCapitalize='off'
           aria-label={ariaLabel}
           className='absolute inset-0 resize-none overflow-auto whitespace-pre-wrap break-words bg-transparent outline-none'
-          style={{ ...layerStyle, color: 'transparent', caretColor: '#0f172a' }}
+          style={{ ...layerStyle, color: 'transparent', caretColor: 'var(--color-ink-900)' }}
         />
 
         {/* Completion popup */}
         {suggestions.items.length > 0 && (
           <div
-            className='absolute z-20 overflow-hidden rounded-md border border-slate-200 bg-white shadow-xl'
+            className='absolute z-20 w-80 max-w-[calc(100%_-_0.75rem)] overflow-hidden rounded-lg border border-ink-200 bg-white shadow-float'
             style={{
               top: popupTop,
-              left: popupLeft,
-              width: 320
+              left: `clamp(6px, ${popupLeft}px, calc(100% - 20rem - 6px))`
             }}
           >
             <ul className='max-h-48 overflow-y-auto py-1'>
@@ -299,15 +292,12 @@ const CodeEditor = ({
                       applySuggestion(item)
                     }}
                     onMouseEnter={() => setActiveIndex(index)}
-                    className='flex w-full items-baseline gap-2 px-3 py-1 text-left transition-colors'
-                    style={{
-                      font: FONT,
-                      background: index === activeIndex ? '#ecfdf5' : 'transparent',
-                      color: index === activeIndex ? '#059669' : '#1e293b'
-                    }}
+                    className={`flex w-full items-baseline gap-2 px-3 py-1.5 text-left font-mono text-[13px] transition-colors ${
+                      index === activeIndex ? 'bg-brand-50 text-brand-800' : 'text-ink-800'
+                    }`}
                   >
-                    <span style={{ color: '#0284c7' }}>{item.label}</span>
-                    <span className='truncate text-xs text-slate-400'>
+                    <span className='truncate font-medium'>{item.label}</span>
+                    <span className='truncate text-xs text-ink-500'>
                       {item.detail}
                     </span>
                   </button>
@@ -323,16 +313,16 @@ const CodeEditor = ({
           {diagnostics.map((diagnostic, index) => (
             <li
               key={index}
-              className={`flex items-start gap-2 rounded-md border px-3 py-1.5 text-xs ${
+              className={`flex items-start gap-2 rounded-md border px-3 py-2 text-[13px] ${
                 diagnostic.severity === 'error'
-                  ? 'border-red-200 bg-red-50 text-red-700'
-                  : 'border-amber-200 bg-amber-50 text-amber-800'
+                  ? 'border-danger-200 bg-danger-50 text-danger-700'
+                  : 'border-warn-200 bg-warn-50 text-warn-700'
               }`}
             >
-              <span className='mt-px font-bold'>
+              <span className='mt-px font-semibold' aria-hidden='true'>
                 {diagnostic.severity === 'error' ? '✕' : '!'}
               </span>
-              <span className='font-mono leading-relaxed'>{diagnostic.message}</span>
+              <span className='min-w-0 break-words leading-relaxed'>{diagnostic.message}</span>
             </li>
           ))}
         </ul>

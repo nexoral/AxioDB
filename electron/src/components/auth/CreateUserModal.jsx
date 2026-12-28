@@ -110,7 +110,7 @@ const CreateUserModal = ({ isOpen, onClose, onUserCreated, roles }) => {
             id='new-user-role'
             value={role || roles?.[0]?.roleName || ''}
             onChange={(event) => setRole(event.target.value)}
-            className='w-full rounded-lg border border-ink-300 bg-white px-3 py-2 text-sm text-ink-900 shadow-sm transition-all focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/25'
+            className='app-select w-full rounded-lg border border-ink-300 bg-white px-3 py-2 text-sm text-ink-900 shadow-sm transition-all focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/25'
           >
             {(roles ?? []).map((entry) => (
               <option key={entry.roleName} value={entry.roleName}>{entry.roleName}</option>

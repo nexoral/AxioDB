@@ -1,4 +1,8 @@
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
+import { TrashIcon } from "@heroicons/react/outline";
+import Button from "../ui/Button";
+import { EmptyState } from "../ui/Feedback";
+import { Input } from "../ui/Field";
 import Modal from "../ui/Modal";
 
 const SavedQueriesModal = ({
@@ -72,101 +76,76 @@ const SavedQueriesModal = ({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title="Saved Query Snippets"
-      subtitle="Save and reuse frequent queries across collections"
+      title="Saved Queries"
       size="lg"
-      footer={
-        <div className="flex justify-end w-full">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
-          >
-            Done
-          </button>
-        </div>
-      }
+      footer={<Button type="button" size="sm" variant="secondary" onClick={onClose}>Done</Button>}
     >
-      <div className="space-y-4 font-sans">
-        {/* Quick Save Current Query Form */}
-        <form onSubmit={handleSaveCurrent} className="p-3 bg-slate-50 border border-slate-200 rounded-lg space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-700">Save Current Editor Query</span>
-            <span className="text-[10px] text-slate-400 font-mono">
-              Target: {currentCollection || "Any"}
-            </span>
-          </div>
-          <div className="flex items-center gap-2">
-            <input
+      <div className="space-y-4">
+        <form onSubmit={handleSaveCurrent} className="space-y-3 rounded-card border border-ink-200 bg-ink-100 p-4">
+          <header className="flex flex-wrap items-center justify-between gap-1.5">
+            <h3 className="text-sm font-semibold text-ink-900">Save current query</h3>
+            {currentCollection && (
+              <span className="max-w-full truncate text-xs text-ink-500" title={currentCollection}>{currentCollection}</span>
+            )}
+          </header>
+          <div className="flex flex-wrap items-end gap-2">
+            <Input
               type="text"
+              className="min-w-0 flex-[1_1_12rem]"
+              label="Query name"
               value={snippetName}
-              onChange={(e) => setSnippetName(e.target.value)}
-              placeholder="Snippet title (e.g. Find Active Customers)"
-              className="flex-1 px-3 py-1.5 bg-white border border-slate-200 rounded-md text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-emerald-500"
+              onChange={(event) => setSnippetName(event.target.value)}
+              placeholder="Find active customers"
             />
-            <button
-              type="submit"
-              disabled={!snippetName.trim() || !currentQuery.trim() || isSaving}
-              className="px-3 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-semibold shrink-0 transition-colors cursor-pointer"
-            >
-              {isSaving ? "Saving..." : "Save Snippet"}
-            </button>
+            <Button type="submit" loading={isSaving} disabled={!snippetName.trim() || !currentQuery.trim()}>
+              {isSaving ? "Saving…" : "Save Query"}
+            </Button>
           </div>
         </form>
 
-        {/* Saved Queries List */}
-        <div className="max-h-80 overflow-y-auto space-y-2 pr-1">
-          {loading ? (
-            <div className="text-center py-6 text-xs text-slate-400">Loading saved snippets...</div>
-          ) : saved.length === 0 ? (
-            <div className="text-center py-6 text-xs text-slate-400">
-              No saved query snippets yet. Name and save your first one above!
-            </div>
-          ) : (
-            saved.map((item) => (
-              <div
-                key={item.id}
-                className="p-3 rounded-lg border border-slate-200 hover:border-emerald-400 bg-white transition-all flex flex-col gap-1.5 group"
-              >
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-bold text-slate-800">{item.name}</span>
-                    {item.collection && (
-                      <span className="px-1.5 py-0.2 rounded bg-slate-100 text-slate-600 text-[10px] font-mono">
-                        {item.collection}
-                      </span>
-                    )}
+        {loading ? (
+          <p role="status" className="py-6 text-center text-sm text-ink-500">Loading saved queries…</p>
+        ) : saved.length === 0 ? (
+          <EmptyState title="No saved queries yet" />
+        ) : (
+          <ul className="space-y-2.5">
+            {saved.map((item) => (
+              <li key={item.id} className="min-w-0 space-y-2 rounded-lg border border-ink-200 bg-white p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="min-w-0 flex-[1_1_8rem]">
+                    <h3 className="truncate text-sm font-semibold text-ink-900" title={item.name}>{item.name}</h3>
+                    {item.collection && <p className="truncate text-xs text-ink-500" title={item.collection}>{item.collection}</p>}
                   </div>
-                  <div className="flex items-center gap-1.5">
-                    <button
+                  <div className="flex shrink-0 items-center gap-1">
+                    <Button
                       type="button"
+                      variant="secondary"
+                      size="sm"
                       onClick={() => {
                         onSelectQuery(item.query);
                         onClose();
                       }}
-                      className="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold transition-colors cursor-pointer"
                     >
-                      Load into Editor
-                    </button>
+                      Load Query
+                    </Button>
                     <button
                       type="button"
                       onClick={() => handleDelete(item.id)}
-                      className="p-1 text-slate-400 hover:text-red-600 rounded transition-colors cursor-pointer"
-                      title="Delete Snippet"
+                      className="grid h-8 w-8 place-items-center rounded-md text-ink-500 transition-colors hover:bg-danger-50 hover:text-danger-700"
+                      title="Delete saved query"
+                      aria-label={`Delete saved query ${item.name}`}
                     >
-                      <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                      </svg>
+                      <TrashIcon className="h-4 w-4" aria-hidden="true" />
                     </button>
                   </div>
                 </div>
-                <pre className="font-mono text-xs text-slate-800 bg-slate-50 p-2 rounded border border-slate-100 overflow-x-auto whitespace-pre-wrap break-all">
+                <pre className="whitespace-pre-wrap rounded-md bg-ink-100 px-3 py-2 font-mono text-[13px] leading-5 break-words text-ink-800">
                   {item.query}
                 </pre>
-              </div>
-            ))
-          )}
-        </div>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
     </Modal>
   );

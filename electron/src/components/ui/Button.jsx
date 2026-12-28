@@ -11,7 +11,7 @@ const VARIANTS = {
   primary:
     'bg-brand-600 text-white shadow-sm hover:bg-brand-700 active:bg-brand-800 disabled:bg-ink-300',
   secondary:
-    'bg-white text-ink-700 border border-ink-300 shadow-sm hover:bg-ink-50 hover:border-ink-400 active:bg-ink-100 disabled:text-ink-400',
+    'bg-white text-ink-700 border border-ink-300 shadow-sm hover:bg-ink-100 hover:border-ink-400 active:bg-ink-100 disabled:text-ink-400',
   ghost:
     'text-ink-600 hover:bg-ink-100 hover:text-ink-900 active:bg-ink-200 disabled:text-ink-400',
   danger:
@@ -21,9 +21,9 @@ const VARIANTS = {
 }
 
 const SIZES = {
-  sm: 'h-8 px-3 text-xs gap-1.5 rounded-lg',
-  md: 'h-10 px-4 text-sm gap-2 rounded-lg',
-  lg: 'h-11 px-5 text-sm gap-2 rounded-xl'
+  sm: 'h-8 px-3 text-xs gap-1.5 rounded-[9px]',
+  md: 'h-10 px-4 text-sm gap-2 rounded-[9px]',
+  lg: 'h-11 px-5 text-sm gap-2 rounded-[10px]'
 }
 
 const Button = ({
@@ -38,7 +38,7 @@ const Button = ({
 }) => (
   <button
     disabled={disabled || loading}
-    className={`inline-flex items-center justify-center font-medium transition-all duration-150 disabled:cursor-not-allowed disabled:shadow-none active:scale-[0.98] ${VARIANTS[variant]} ${SIZES[size]} ${className}`}
+    className={`inline-flex items-center justify-center font-medium transition-[background-color,color,border-color,box-shadow,transform] duration-150 disabled:cursor-not-allowed disabled:shadow-none active:scale-[0.98] ${VARIANTS[variant]} ${SIZES[size]} ${className}`}
     {...rest}
   >
     {loading

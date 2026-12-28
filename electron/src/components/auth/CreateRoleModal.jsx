@@ -149,20 +149,17 @@ const CreateRoleModal = ({ isOpen, onClose, onRoleCreated }) => {
                         {permissions.map((permission) => (
                           <label
                             key={permission.key}
-                            className='flex cursor-pointer items-start gap-2.5 rounded-md px-2 py-1.5 transition-colors hover:bg-ink-50'
+                            className='flex cursor-pointer items-start gap-2.5 rounded-lg border border-transparent px-2.5 py-2 transition-colors hover:border-ink-100 hover:bg-ink-50'
                           >
                             <input
                               type='checkbox'
                               checked={selectedPermissions.includes(permission.key)}
                               onChange={() => togglePermission(permission.key)}
-                              className='mt-0.5 h-4 w-4 shrink-0 rounded border-ink-300 text-brand-600 focus:ring-brand-500'
+                              className='mt-0.5 h-4 w-4 shrink-0 rounded border-ink-300 text-brand-600 accent-brand-600 focus:ring-brand-500'
                             />
-                            <span className='min-w-0'>
-                              <span className='block truncate text-sm text-ink-800'>
+                            <span className='min-w-0 flex-1'>
+                              <span className='block whitespace-normal break-words text-sm leading-5 text-ink-800'>
                                 {permission.description}
-                              </span>
-                              <span className='block truncate font-mono text-[11px] text-ink-400'>
-                                {permission.key}
                               </span>
                             </span>
                           </label>

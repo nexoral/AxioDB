@@ -1,7 +1,6 @@
 import { cpus } from "node:os";
-import path from "node:path";
-import { readFile } from "node:fs/promises";
 import { AxioDB } from "../Services/Indexation.operation";
+import { getAxioDBPackageInfo } from "./PackageInfo.helper";
 
 export interface SystemInfoData {
   process: {
@@ -47,25 +46,8 @@ function getRuntimeInfo(): { runtime: string; runtimeVersion: string } {
   return { runtime: "Node.js", runtimeVersion: process.version };
 }
 
-async function getPackageVersion(): Promise<string> {
-  const packagePaths = [
-    path.resolve(__dirname, "../../package.json"),
-    path.resolve(process.cwd(), "package.json"),
-  ];
-  for (const pkgPath of packagePaths) {
-    try {
-      const data = await readFile(pkgPath, "utf8");
-      const parsed = JSON.parse(data) as { version?: string };
-      if (parsed.version) return String(parsed.version);
-    } catch {
-      // try next
-    }
-  }
-  return "unknown";
-}
-
 export async function getSystemInfo(axioDB: AxioDB): Promise<SystemInfoData> {
-  const version = await getPackageVersion();
+  const { version } = await getAxioDBPackageInfo();
   const runtimeInfo = getRuntimeInfo();
   const memory = process.memoryUsage();
   const toMB = (bytes: number) => parseFloat((bytes / 1024 / 1024).toFixed(2));

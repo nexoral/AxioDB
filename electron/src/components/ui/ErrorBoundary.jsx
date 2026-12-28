@@ -43,7 +43,7 @@ class ErrorBoundary extends React.Component {
       const errorStack = this.state.error?.stack || this.state.errorInfo?.componentStack || "";
 
       return (
-        <div className="min-h-screen w-full bg-slate-50 flex flex-col items-center justify-center p-6 text-slate-800 font-sans select-none">
+        <div className="h-full min-h-0 overflow-auto w-full bg-slate-50 flex flex-col items-center justify-center p-6 text-slate-800 font-sans select-none">
           <div className="max-w-lg w-full bg-white border border-slate-200 rounded-2xl p-6 shadow-md text-center">
             {/* Warning Icon */}
             <div className="w-14 h-14 rounded-2xl bg-amber-50 text-amber-600 border border-amber-200 flex items-center justify-center mx-auto mb-4 shadow-xs">
@@ -57,7 +57,7 @@ class ErrorBoundary extends React.Component {
               </svg>
             </div>
 
-            <h2 className="text-lg font-bold text-slate-900 mb-1">Application Error</h2>
+            <h2 className="text-lg font-semibold text-slate-900 mb-1">Application Error</h2>
             <p className="text-xs text-slate-500 mb-4 leading-relaxed">
               AxioDB Control encountered a problem while rendering this view. Your databases and server data remain safe.
             </p>
@@ -72,7 +72,7 @@ class ErrorBoundary extends React.Component {
               <button
                 type="button"
                 onClick={this.handleReset}
-                className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white text-xs font-bold transition-all shadow-xs"
+                className="px-4 py-2 rounded-lg bg-brand-600 hover:bg-brand-700 active:scale-[0.98] text-white text-xs font-semibold transition-all shadow-xs"
               >
                 Reload View
               </button>

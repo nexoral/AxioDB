@@ -1,7 +1,7 @@
 {
   "name": "axiodb-control",
   "productName": "AxioDB Control",
-  "version": "28.58.1",
+  "version": "28.58.2",
   "description": "Desktop GUI management application for AxioDB",
   "main": "dist-electron/main.cjs",
   "homepage": "https://axiodb.in",
@@ -16,7 +16,7 @@
   },
   "license": "MIT",
   "scripts": {
-    "dev": "concurrently -k \"vite\" \"wait-on tcp:5173 && electron .\"",
+    "dev": "concurrently -k \"vite\" \"wait-on tcp:5173 && electron . --dev\"",
     "build:renderer": "vite build",
     "build:main": "tsc -p tsconfig.json",
     "build": "npm run build:renderer && npm run build:main && electron-builder --linux deb AppImage --win nsis --mac zip",

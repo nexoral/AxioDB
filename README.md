@@ -142,6 +142,8 @@ Full performance charts, test suites, and methodology: [axiodb.in/performance](h
 
 AxioDB ships an interactive Go CLI and an Electron desktop app for Linux, macOS, and Windows:
 
+AxioDB Control uses a desktop workspace with a database sidebar, document and query tools, server metrics, and import/export controls. The interface includes native macOS window buttons, keyboard-accessible dialogs, and reduced-motion support.
+
 **Linux / macOS:**
 ```bash
 curl -fsSL https://raw.githubusercontent.com/nexoral/AxioDB/main/cli/Scripts/install.sh | bash

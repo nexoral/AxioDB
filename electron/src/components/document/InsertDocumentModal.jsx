@@ -196,7 +196,7 @@ const InsertDocumentModal = ({
             onClick={() => setMode('single')}
             className={`px-3 py-1 rounded-md transition-all ${
               mode === 'single'
-                ? 'bg-white text-emerald-700 shadow-xs font-semibold'
+                ? 'bg-white text-brand-700 shadow-xs font-semibold'
                 : 'hover:text-ink-900'
             }`}
           >
@@ -207,7 +207,7 @@ const InsertDocumentModal = ({
             onClick={() => setMode('bulk')}
             className={`px-3 py-1 rounded-md transition-all flex items-center gap-1.5 ${
               mode === 'bulk'
-                ? 'bg-white text-emerald-700 shadow-xs font-semibold'
+                ? 'bg-white text-brand-700 shadow-xs font-semibold'
                 : 'hover:text-ink-900'
             }`}
           >
@@ -272,7 +272,7 @@ const InsertDocumentModal = ({
             value={bulkData}
             onChange={(e) => setBulkData(e.target.value)}
             placeholder='[\n  {\n    "name": "Doc 1"\n  },\n  {\n    "name": "Doc 2"\n  }\n]'
-            className='w-full font-mono text-xs p-3 bg-ink-50 border border-ink-200 rounded-lg text-ink-900 focus:outline-hidden focus:border-emerald-500 focus:bg-white resize-y'
+            className='w-full font-mono text-xs p-3 bg-ink-50 border border-ink-200 rounded-lg text-ink-900 focus:outline-hidden focus:border-brand-500 focus:bg-white resize-y'
           />
           <p className='text-xs text-ink-500'>
             Paste a JSON array of documents or upload a .json file. Works over both HTTP and TCP.

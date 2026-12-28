@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { useNavigate, useLocation } from "react-router-dom";
+import { NavLink, useNavigate, useLocation } from "react-router-dom";
 import { useAuthStore } from "../store/authStore";
 import { useDbStore } from "../store/dbStore";
 import { useConnectionStore } from "../store/connectionStore";
@@ -100,72 +100,73 @@ const Sidebar = () => {
   });
 
   return (
-    <aside className="w-72 h-full bg-slate-50 border-r border-slate-200/90 flex flex-col justify-between select-none shrink-0 font-sans">
+    <aside className="app-sidebar relative z-20 w-[248px] h-full bg-slate-50/80 border-r border-slate-200/80 flex flex-col justify-between select-none shrink-0 font-sans">
       {/* Upper Navigation & Tree Section */}
       <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
         {/* Workspace Utility Switcher */}
         <div className="p-2 border-b border-slate-200/80 bg-white">
-          <div className="grid grid-cols-4 gap-1 p-1 bg-slate-100 rounded-lg text-xs font-medium text-slate-600">
-            <button
-              onClick={() => navigate("/")}
-              className={`flex flex-col items-center justify-center py-1.5 px-1 rounded-md transition-all ${
-                activePath === "/"
-                  ? "bg-white text-emerald-700 shadow-xs font-semibold"
-                  : "hover:text-slate-900 hover:bg-slate-200/60"
+          <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100/80 rounded-lg text-xs font-medium text-slate-600">
+            <NavLink
+              to="/"
+              end
+              className={({ isActive }) => `flex items-center justify-center gap-2 py-2 px-2 rounded-md text-left transition-all ${
+                isActive
+                  ? "bg-white text-brand-700 shadow-sm font-semibold"
+                  : "hover:text-slate-900 hover:bg-white/80"
               }`}
               title="Database & Collection Explorer"
             >
-              <svg className="w-4 h-4 mb-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 7v10c0 2 3.58 3 8 3s8-1 8-3V7M4 7c0 2 3.58 3 8 3s8-1 8-3M4 7c0-2 3.58-3 8-3s8 1 8 3m0 5c0 2-3.58 3-8 3s-8-1-8-3" />
               </svg>
               <span>Explorer</span>
-            </button>
+            </NavLink>
 
-            <button
-              onClick={() => navigate("/metrics")}
-              className={`flex flex-col items-center justify-center py-1.5 px-1 rounded-md transition-all relative ${
-                activePath === "/metrics"
-                  ? "bg-white text-emerald-700 shadow-xs font-semibold"
-                  : "hover:text-slate-900 hover:bg-slate-200/60"
+            <NavLink
+              to="/metrics"
+              className={({ isActive }) => `flex items-center justify-center gap-2 py-2 px-2 rounded-md text-left transition-all relative ${
+                isActive
+                  ? "bg-white text-brand-700 shadow-sm font-semibold"
+                  : "hover:text-slate-900 hover:bg-white/80"
               }`}
               title="Real-time Server Metrics"
             >
-              <svg className="w-4 h-4 mb-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
               </svg>
               <span>Metrics</span>
-            </button>
+            </NavLink>
 
-            <button
-              onClick={() => navigate("/import")}
-              className={`flex flex-col items-center justify-center py-1.5 px-1 rounded-md transition-all relative ${
-                activePath === "/import"
-                  ? "bg-white text-emerald-700 shadow-xs font-semibold"
-                  : "hover:text-slate-900 hover:bg-slate-200/60"
+            <NavLink
+              to="/import"
+              className={({ isActive }) => `flex items-center justify-center gap-2 py-2 px-2 rounded-md text-left transition-all relative ${
+                isActive
+                  ? "bg-white text-brand-700 shadow-sm font-semibold"
+                  : "hover:text-slate-900 hover:bg-white/80"
               }`}
               title="Import & Export"
             >
-              <svg className="w-4 h-4 mb-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
               </svg>
               <span>Backup</span>
-            </button>
+            </NavLink>
 
             {(!permissions || permissions.length === 0 || permissions.includes("user:view") || permissions.includes("*") || role?.toLowerCase().includes("admin") || role === "super_admin") && (
-              <button
-                onClick={() => navigate("/users")}
-                className={`flex flex-col items-center justify-center py-1.5 px-1 rounded-md transition-all relative ${
-                  activePath === "/users"
-                    ? "bg-white text-emerald-700 shadow-xs font-semibold"
-                    : "hover:text-slate-900 hover:bg-slate-200/60"
+              <NavLink
+                to="/users"
+                className={({ isActive }) => `flex items-center justify-center gap-2 py-2 px-2 rounded-md text-left transition-all relative ${
+                  isActive
+                    ? "bg-white text-brand-700 shadow-sm font-semibold"
+                    : "hover:text-slate-900 hover:bg-white/80"
                 }`}
                 title="Users & Roles RBAC"
               >
-                <svg className="w-4 h-4 mb-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" />
                 </svg>
                 <span>Users</span>
-              </button>
+              </NavLink>
             )}
           </div>
         </div>
@@ -188,7 +189,7 @@ const Sidebar = () => {
               </button>
               <button
                 onClick={() => setShowCreateDb(true)}
-                className="p-1 rounded-md text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 transition-colors"
+                className="p-1 rounded-md text-slate-500 hover:text-brand-700 hover:bg-brand-50 transition-colors"
                 title="Create Database"
               >
                 <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -200,7 +201,7 @@ const Sidebar = () => {
                 className="p-1 rounded-md text-slate-500 hover:text-slate-800 hover:bg-slate-200/70 transition-colors"
                 title="Refresh Databases"
               >
-                <svg className={`w-3.5 h-3.5 ${loadingTree ? "animate-spin text-emerald-600" : ""}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <svg className={`w-3.5 h-3.5 ${loadingTree ? "animate-spin text-brand-600" : ""}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
                 </svg>
               </button>
@@ -214,7 +215,7 @@ const Sidebar = () => {
               value={filterText}
               onChange={(e) => setFilterText(e.target.value)}
               placeholder="Search databases..."
-              className="w-full pl-7 pr-6 py-1 bg-white border border-slate-200 rounded-md text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500/20"
+              className="w-full pl-7 pr-6 py-1 bg-white border border-slate-200 rounded-md text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-brand-500 focus:ring-1 focus:ring-brand-500/20"
             />
             <svg className="w-3.5 h-3.5 text-slate-400 absolute left-2 top-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
@@ -222,7 +223,7 @@ const Sidebar = () => {
             {filterText && (
               <button
                 onClick={() => setFilterText("")}
-                className="absolute right-2 top-1.5 text-slate-400 hover:text-slate-600"
+                type="button" aria-label="Clear database search" className="absolute right-2 top-1.5 rounded text-slate-400 hover:text-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
               >
                 ×
               </button>
@@ -250,9 +251,19 @@ const Sidebar = () => {
                     <div
                       key={`pinned-${p.dbName}-${p.collName}`}
                       onClick={() => handleSelectColl(p.dbName, p.collName)}
+                      onKeyDown={(event) => {
+                        if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) {
+                          event.preventDefault();
+                          handleSelectColl(p.dbName, p.collName);
+                        }
+                      }}
+                      role="button"
+                      tabIndex={0}
+                      aria-pressed={isPinnedSelected}
+                      title={`${p.collName} in ${p.dbName}`}
                       className={`group/pin flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs cursor-pointer select-none transition-colors ${
                         isPinnedSelected
-                          ? "bg-emerald-50 text-emerald-800 font-semibold border border-emerald-200/80"
+                          ? "bg-brand-50 text-brand-800 font-semibold border border-brand-200/80"
                           : "border border-transparent text-slate-700 hover:bg-slate-200/60"
                       }`}
                     >
@@ -265,11 +276,12 @@ const Sidebar = () => {
                       </div>
                       <button
                         type="button"
+                        aria-label={`Unpin ${p.collName} from ${p.dbName}`}
                         onClick={(e) => {
                           e.stopPropagation();
                           togglePinCollection(p.dbName, p.collName);
                         }}
-                        className="opacity-0 group-hover/pin:opacity-100 p-0.5 text-slate-400 hover:text-red-500 rounded transition-opacity"
+                        className="rounded p-1 text-slate-400 opacity-0 transition-opacity hover:text-red-500 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 group-hover/pin:opacity-100"
                         title="Unpin"
                       >
                         <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -296,14 +308,24 @@ const Sidebar = () => {
                   {/* Database Node */}
                   <div
                     onClick={() => handleSelectDb(dbName)}
-                    className={`flex items-center justify-between px-2.5 py-2 rounded-lg text-xs cursor-pointer select-none outline-none border transition-colors ${
+                    onKeyDown={(event) => {
+                      if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) {
+                        event.preventDefault();
+                        handleSelectDb(dbName);
+                      }
+                    }}
+                    role="button"
+                    tabIndex={0}
+                    aria-pressed={isDbSelected}
+                    title={dbName}
+                    className={`flex items-center justify-between px-2.5 py-2 rounded-lg text-xs cursor-pointer select-none outline-none border transition-colors focus-visible:ring-2 focus-visible:ring-brand-400 ${
                       isDbSelected
-                        ? "bg-emerald-50 text-emerald-800 font-semibold border-emerald-200/80"
+                        ? "bg-brand-50 text-brand-800 font-semibold border-brand-200/80"
                         : "border-transparent text-slate-700 hover:bg-slate-200/60"
                     }`}
                   >
                     <div className="flex items-center gap-2 min-w-0 flex-1">
-                      <svg className={`w-3.5 h-3.5 shrink-0 ${isDbSelected ? "text-emerald-600" : "text-slate-400"}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <svg className={`w-3.5 h-3.5 shrink-0 ${isDbSelected ? "text-brand-600" : "text-slate-400"}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <ellipse cx="12" cy="6" rx="8" ry="3" strokeWidth={1.8} />
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M4 6v6c0 1.66 3.58 3 8 3s8-1.34 8-3V6" />
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M4 12v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6" />
@@ -315,7 +337,7 @@ const Sidebar = () => {
                       <span
                         className={`px-1.5 py-0.5 text-[10px] font-mono rounded-full font-medium shrink-0 transition-colors ${
                           isDbSelected
-                            ? "bg-emerald-200/70 text-emerald-900"
+                            ? "bg-brand-100 text-brand-900"
                             : "bg-slate-200/70 text-slate-600 group-hover/db:bg-slate-300/80"
                         }`}
                         title={`${colls.length} ${colls.length === 1 ? 'collection' : 'collections'}`}
@@ -327,12 +349,14 @@ const Sidebar = () => {
                     <div className="flex items-center gap-1">
                       {/* Quick Actions Hover */}
                       <button
+                        type="button"
+                        aria-label={`Add collection to ${dbName}`}
                         onClick={(e) => {
                           e.stopPropagation();
                           setCreateCollDb(dbName);
                           setShowCreateColl(true);
                         }}
-                        className="opacity-0 group-hover/db:opacity-100 p-0.5 text-slate-400 hover:text-emerald-700 hover:bg-emerald-50 rounded transition-opacity outline-none focus:outline-none"
+                        className="rounded p-1 text-slate-400 opacity-0 transition-opacity hover:bg-brand-50 hover:text-brand-700 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 group-hover/db:opacity-100"
                         title="Add Collection"
                       >
                         <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -341,12 +365,14 @@ const Sidebar = () => {
                       </button>
 
                       <button
+                        type="button"
+                        aria-label={`Export ${dbName}`}
                         onClick={(e) => {
                           e.stopPropagation();
                           handleExportDatabase(dbName);
                         }}
                         disabled={exportingDb === dbName}
-                        className="p-0.5 rounded transition-opacity outline-none focus:outline-none opacity-0 group-hover/db:opacity-100 text-slate-400 hover:text-amber-600 hover:bg-amber-50 disabled:opacity-50"
+                        className="rounded p-1 text-slate-400 opacity-0 transition-opacity hover:bg-amber-50 hover:text-amber-600 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 group-hover/db:opacity-100 disabled:opacity-50"
                         title="Export Database"
                       >
                         {exportingDb === dbName ? (
@@ -362,11 +388,13 @@ const Sidebar = () => {
                       </button>
 
                       <button
+                        type="button"
+                        aria-label={`Delete ${dbName}`}
                         onClick={(e) => {
                           e.stopPropagation();
                           setDbToDelete(dbName);
                         }}
-                        className="opacity-0 group-hover/db:opacity-100 p-0.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded transition-opacity outline-none focus:outline-none"
+                        className="rounded p-1 text-slate-400 opacity-0 transition-opacity hover:bg-red-50 hover:text-red-600 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 group-hover/db:opacity-100"
                         title="Delete Database"
                       >
                         <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -393,7 +421,7 @@ const Sidebar = () => {
             }`}
           >
             <svg
-              className={`w-3.5 h-3.5 shrink-0 ${exportMsg.type === "success" ? "text-emerald-600" : "text-red-600"}`}
+              className={`w-3.5 h-3.5 shrink-0 ${exportMsg.type === "success" ? "text-brand-600" : "text-red-600"}`}
               fill="none" viewBox="0 0 24 24" stroke="currentColor"
             >
               {exportMsg.type === "success" ? (
@@ -411,7 +439,7 @@ const Sidebar = () => {
       <div className="p-2 border-t border-slate-200 bg-white">
         <div className="flex items-center justify-between p-2 rounded-lg bg-slate-50 border border-slate-200/80">
           <div className="flex items-center gap-2 min-w-0">
-            <div className="h-7 w-7 rounded-lg bg-emerald-100 text-emerald-700 border border-emerald-200 flex items-center justify-center font-bold text-xs uppercase shrink-0">
+            <div className="h-7 w-7 rounded-lg bg-brand-100 text-brand-700 border border-brand-200 flex items-center justify-center font-bold text-xs uppercase shrink-0">
               {username ? username.charAt(0) : "A"}
             </div>
             <div className="min-w-0">
@@ -434,6 +462,8 @@ const Sidebar = () => {
             </div>
           </div>
           <button
+            type="button"
+            aria-label="Disconnect from server"
             onClick={disconnect}
             className="p-1 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded transition-colors"
             title="Disconnect"
