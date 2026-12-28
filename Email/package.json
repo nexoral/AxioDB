@@ -1,6 +1,6 @@
 {
   "name": "email-r2-agent",
-  "version": "30.63.1",
+  "version": "30.63.2",
   "description": "",
   "main": "index.js",
   "scripts": {

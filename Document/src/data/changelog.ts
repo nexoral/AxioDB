@@ -25,7 +25,7 @@ export const changelog: ChangelogEntry[] = [
     ],
   },
   {
-    version: "30.63.1",
+    version: "30.63.2",
     date: "2026-12-28",
     title: "Premium Electron redesign, live diagnostics, and package version resolution",
     changes: [
