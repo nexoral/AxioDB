@@ -12,6 +12,19 @@ export interface ChangelogEntry {
  */
 export const changelog: ChangelogEntry[] = [
   {
+    version: "30.63.2",
+    date: "2026-12-29",
+    title: "Full TypeScript migration for Electron Control, strict typecheck gating, and Axios/filter hardening",
+    changes: [
+      "Complete Electron Renderer Migration (63 Files): Converted every remaining JavaScript/JSX source file in electron/ to strict TypeScript — vite.config.ts (ESM-safe fileURLToPath alias resolution), 10 .ts modules (config/key.ts, utils/format.ts, utils/permissionLabels.ts, 4 Zustand stores, api/client.ts, api/authApi.ts, components/query/queryLanguage.ts), and 52 .tsx modules (main.tsx, App.tsx, layout/, pages/, UI primitives, and all domain components) with zero remaining .js/.jsx source files and zero explicit any types",
+      "Strict Renderer TypeScript Config & IPC Contract Types: Added electron/tsconfig.renderer.json (strict: true, noEmit: true, module: ESNext, moduleResolution: bundler, jsx: react-jsx), electron/src/vite-env.d.ts, and electron/src/types/electron.d.ts mirroring the full window.electronAPI preload bridge contract (window controls, network IPC, file import/export, update checks, and local AxioDB store APIs) while keeping tsconfig.json isolated for dist-electron/*.cjs builds",
+      "Dev & Build Pipeline Typecheck Gating: Updated electron/package.json scripts to add typecheck:renderer and typecheck, prefix npm run dev with npm run build:main && so Electron always launches with freshly compiled main/preload bundles, and prefix build:renderer with npm run typecheck:renderer && so all build, dist*, and pack targets fail fast on TypeScript errors; updated electron/src/index.html to load /main.tsx",
+      "Browser-Dev Axios Recursion Fix: Fixed a latent infinite recursion in electron/src/api/client.ts by capturing the native adapter with axios.getAdapter(axios.defaults.adapter) before main.tsx overrides axios.defaults.adapter, preventing stack overflows when running the renderer outside Electron",
+      "Security & Cleanup Fixes: Removed the unsafe new Function(...) fallback from filter parsing in Documents.tsx in favor of strict parseLiteral error reporting, dropped unused props passed to QueryHistoryModal, and added clearTimeout unmount cleanup to legacy dashboard metric cards",
+      "Release Version Sync & Docs Alignment: Updated Scripts/versionController.sh, Scripts/AGENTS.md, and electron/AGENTS.md to track electron/src/layout/StatusBar.tsx, vite.config.ts, and tsconfig.renderer.json instead of stale .js/.jsx paths; verified typecheck, build:renderer, build:main, dev launch, and electron-builder --dir packaging (release/linux-unpacked)",
+    ],
+  },
+  {
     version: "30.63.1",
     date: "2026-12-28",
     title: "Premium Electron redesign, live diagnostics, and package version resolution",
