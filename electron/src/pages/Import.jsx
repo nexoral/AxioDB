@@ -204,7 +204,7 @@ const Import = () => {
 
   return (
     <div className="min-h-0 min-w-0 flex-1 overflow-y-auto bg-ink-50 px-5 py-6 sm:px-7 xl:px-9">
-      <motion.main
+      <motion.div
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.22 }}
@@ -436,7 +436,7 @@ const Import = () => {
             </div>
           </section>
         </div>
-      </motion.main>
+      </motion.div>
     </div>
   );
 };

@@ -28,7 +28,7 @@ const PERMISSION_LABELS = {
 };
 
 export const permissionLabel = (permission) => {
-  if (PERMISSION_LABELS[permission]) return PERMISSION_LABELS[permission];
+  if (Object.hasOwn(PERMISSION_LABELS, permission)) return PERMISSION_LABELS[permission];
   return String(permission)
     .split(":")
     .flatMap((part) => part.split("-"))

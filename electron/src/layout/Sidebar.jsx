@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { useNavigate, useLocation } from "react-router-dom";
+import { NavLink, useNavigate, useLocation } from "react-router-dom";
 import { useAuthStore } from "../store/authStore";
 import { useDbStore } from "../store/dbStore";
 import { useConnectionStore } from "../store/connectionStore";
@@ -100,16 +100,17 @@ const Sidebar = () => {
   });
 
   return (
-    <aside className="app-sidebar w-[248px] h-full bg-slate-50/80 border-r border-slate-200/80 flex flex-col justify-between select-none shrink-0 font-sans">
+    <aside className="app-sidebar relative z-20 w-[248px] h-full bg-slate-50/80 border-r border-slate-200/80 flex flex-col justify-between select-none shrink-0 font-sans">
       {/* Upper Navigation & Tree Section */}
       <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
         {/* Workspace Utility Switcher */}
         <div className="p-2 border-b border-slate-200/80 bg-white">
           <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100/80 rounded-lg text-xs font-medium text-slate-600">
-            <button
-              onClick={() => navigate("/")}
-              className={`flex items-center justify-center gap-2 py-2 px-2 rounded-md text-left transition-all ${
-                activePath === "/"
+            <NavLink
+              to="/"
+              end
+              className={({ isActive }) => `flex items-center justify-center gap-2 py-2 px-2 rounded-md text-left transition-all ${
+                isActive
                   ? "bg-white text-brand-700 shadow-sm font-semibold"
                   : "hover:text-slate-900 hover:bg-white/80"
               }`}
@@ -119,12 +120,12 @@ const Sidebar = () => {
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 7v10c0 2 3.58 3 8 3s8-1 8-3V7M4 7c0 2 3.58 3 8 3s8-1 8-3M4 7c0-2 3.58-3 8-3s8 1 8 3m0 5c0 2-3.58 3-8 3s-8-1-8-3" />
               </svg>
               <span>Explorer</span>
-            </button>
+            </NavLink>
 
-            <button
-              onClick={() => navigate("/metrics")}
-              className={`flex items-center justify-center gap-2 py-2 px-2 rounded-md text-left transition-all relative ${
-                activePath === "/metrics"
+            <NavLink
+              to="/metrics"
+              className={({ isActive }) => `flex items-center justify-center gap-2 py-2 px-2 rounded-md text-left transition-all relative ${
+                isActive
                   ? "bg-white text-brand-700 shadow-sm font-semibold"
                   : "hover:text-slate-900 hover:bg-white/80"
               }`}
@@ -134,12 +135,12 @@ const Sidebar = () => {
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
               </svg>
               <span>Metrics</span>
-            </button>
+            </NavLink>
 
-            <button
-              onClick={() => navigate("/import")}
-              className={`flex items-center justify-center gap-2 py-2 px-2 rounded-md text-left transition-all relative ${
-                activePath === "/import"
+            <NavLink
+              to="/import"
+              className={({ isActive }) => `flex items-center justify-center gap-2 py-2 px-2 rounded-md text-left transition-all relative ${
+                isActive
                   ? "bg-white text-brand-700 shadow-sm font-semibold"
                   : "hover:text-slate-900 hover:bg-white/80"
               }`}
@@ -149,13 +150,13 @@ const Sidebar = () => {
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
               </svg>
               <span>Backup</span>
-            </button>
+            </NavLink>
 
             {(!permissions || permissions.length === 0 || permissions.includes("user:view") || permissions.includes("*") || role?.toLowerCase().includes("admin") || role === "super_admin") && (
-              <button
-                onClick={() => navigate("/users")}
-                className={`flex items-center justify-center gap-2 py-2 px-2 rounded-md text-left transition-all relative ${
-                  activePath === "/users"
+              <NavLink
+                to="/users"
+                className={({ isActive }) => `flex items-center justify-center gap-2 py-2 px-2 rounded-md text-left transition-all relative ${
+                  isActive
                     ? "bg-white text-brand-700 shadow-sm font-semibold"
                     : "hover:text-slate-900 hover:bg-white/80"
                 }`}
@@ -165,7 +166,7 @@ const Sidebar = () => {
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" />
                 </svg>
                 <span>Users</span>
-              </button>
+              </NavLink>
             )}
           </div>
         </div>

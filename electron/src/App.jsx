@@ -24,7 +24,7 @@ const MainLayout = ({ children }) => {
       <Sidebar />
       <main
         key={location.pathname}
-        className="flex-1 overflow-hidden bg-slate-50 flex flex-col animate-fadeIn min-w-0"
+        className="relative z-0 flex-1 overflow-hidden bg-slate-50 flex flex-col animate-fadeIn min-w-0"
       >
         {children}
       </main>
