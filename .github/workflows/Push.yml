@@ -653,7 +653,7 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-electron-builder-
 
-      - name: Build CLI binaries and Linux/macOS desktop packages
+      - name: Build CLI binaries
         run: |
           cd cli
           mkdir -p bin
@@ -679,13 +679,23 @@ jobs:
           cp cli/bin/checksums.txt release-assets/cli/
           cp cli/Scripts/install.sh cli/Scripts/install.ps1 release-assets/cli/
 
-          cd electron
+      - name: Build Electron application
+        working-directory: electron
+        run: |
           npm ci
           npm run build:renderer
           npm run build:main
-          npx electron-builder --linux deb AppImage --mac zip --publish never
-          cd ..
 
+      - name: Package macOS desktop app
+        working-directory: electron
+        run: npx electron-builder --mac zip --publish never
+
+      - name: Package Linux desktop apps
+        working-directory: electron
+        run: npx electron-builder --linux deb AppImage --publish never
+
+      - name: Stage Linux and macOS desktop packages
+        run: |
           cp electron/release/*.deb release-assets/gui/
           cp electron/release/*.AppImage release-assets/gui/
           cp electron/release/*.zip release-assets/gui/
