@@ -5,12 +5,19 @@
     <link>https://axiodb.in/changelog</link>
     <description>Release notes and version history for AxioDB: Embedded Database for AI Agents (verified on Node.js, Bun &amp; Deno).</description>
     <language>en</language>
-    <lastBuildDate>Mon, 28 Dec 2026 22:51:21 GMT</lastBuildDate>
+    <lastBuildDate>Mon, 28 Dec 2026 23:35:35 GMT</lastBuildDate>
     <atom:link href="https://axiodb.in/feed.xml" rel="self" type="application/rss+xml" />
     <item>
-      <title>AxioDB v30.62.2 — Premium Electron redesign, live diagnostics, and package version resolution</title>
+      <title>AxioDB v30.63.2 — Full TypeScript migration for Electron Control, strict typecheck gating, and Axios/filter hardening</title>
       <link>https://axiodb.in/changelog</link>
-      <guid isPermaLink="false">axiodb-30.62.2</guid>
+      <guid isPermaLink="false">axiodb-30.63.2</guid>
+      <pubDate>Tue, 29 Dec 2026 00:00:00 GMT</pubDate>
+      <description>Complete Electron Renderer Migration (63 Files): Converted every remaining JavaScript/JSX source file in electron/ to strict TypeScript — vite.config.ts (ESM-safe fileURLToPath alias resolution), 10 .ts modules (config/key.ts, utils/format.ts, utils/permissionLabels.ts, 4 Zustand stores, api/client.ts, api/authApi.ts, components/query/queryLanguage.ts), and 52 .tsx modules (main.tsx, App.tsx, layout/, pages/, UI primitives, and all domain components) with zero remaining .js/.jsx source files and zero explicit any types | Strict Renderer TypeScript Config &amp; IPC Contract Types: Added electron/tsconfig.renderer.json (strict: true, noEmit: true, module: ESNext, moduleResolution: bundler, jsx: react-jsx), electron/src/vite-env.d.ts, and electron/src/types/electron.d.ts mirroring the full window.electronAPI preload bridge contract (window controls, network IPC, file import/export, update checks, and local AxioDB store APIs) while keeping tsconfig.json isolated for dist-electron/*.cjs builds | Dev &amp; Build Pipeline Typecheck Gating: Updated electron/package.json scripts to add typecheck:renderer and typecheck, prefix npm run dev with npm run build:main &amp;&amp; so Electron always launches with freshly compiled main/preload bundles, and prefix build:renderer with npm run typecheck:renderer &amp;&amp; so all build, dist*, and pack targets fail fast on TypeScript errors; updated electron/src/index.html to load /main.tsx</description>
+    </item>
+    <item>
+      <title>AxioDB v30.63.2 — Premium Electron redesign, live diagnostics, and package version resolution</title>
+      <link>https://axiodb.in/changelog</link>
+      <guid isPermaLink="false">axiodb-30.63.2</guid>
       <pubDate>Mon, 28 Dec 2026 00:00:00 GMT</pubDate>
       <description>Electron Control Refresh: Redesigned the desktop interface with a polished light visual system, clearer navigation, refined window controls, and coordinated motion while preserving existing features | Dashboard Clarity: Improved database structure, collection metrics, runtime diagnostics, and import/export layouts; latency history now reflects the active connection session and updates from live health checks | Runtime Version Reporting: Unified HTTP /api/system and /api/info package metadata lookup, validating AxioDB package manifests and checking the installed package location used by the Go-launched Bun server</description>
     </item>
