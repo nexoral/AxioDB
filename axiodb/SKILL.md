@@ -1,13 +1,13 @@
 ---
 name: axiodb
 description: >-
-  Expert operational guide, runbook, and architectural reference for AxioDB (version 29.60.9).
+  Expert operational guide, runbook, and architectural reference for AxioDB (version 29.60.10).
   Use this skill when developing, querying, installing, configuring, troubleshooting,
   or automating AxioDB embedded database, TCP remote access (AxioDBCloud), Docker containers,
   MCP server integration, Desktop GUI, or CLI operations.
 ---
 
-# AxioDB Operational Skill (v29.60.9)
+# AxioDB Operational Skill (v29.60.10)
 
 <system_overview>
 AxioDB is an embedded database for AI agents. Everything you expect from a production database without having to run a database.
