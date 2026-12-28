@@ -34,7 +34,7 @@
 ## 6. Final Verification
 
 - [x] 6.1 Confirm zero `.js`/`.jsx` source files remain in `electron/` outside `node_modules/`, `dist/`, `dist-electron/`, and `release/` using `find`, and confirm zero explicit `any` types (`:\s*any\b|as\s+any\b`) were introduced in `electron/src/`.
-- [ ] 6.2 Run `npm run typecheck`, `npm run build:renderer`, `npm run build:main`, and `npm run pack` inside `electron/`; verify all exit 0 and `dist/` + `dist-electron/` contain the expected outputs. (`typecheck`, `build:renderer`, `build:main` passed; `electron-builder --dir` blocked by sandbox network download of Electron binaries — run outside sandbox to complete.)
+- [x] 6.2 Run `npm run typecheck`, `npm run build:renderer`, `npm run build:main`, and `npm run pack` inside `electron/`; verify all exit 0 and `dist/` + `dist-electron/` contain the expected outputs. (`release/linux-unpacked` verified locally.)
 - [x] 6.3 Smoke-test `npm run dev` startup inside `electron/` (verify `build:main` completes and Vite serves on port 5173 without import/module errors; stop cleanly afterward).
 
 ## Workflow follow-up
