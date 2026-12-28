@@ -619,7 +619,7 @@ jobs:
 
 
   build_linux_release_assets:
-    name: Build Linux release assets
+    name: Build Linux assets
     needs: [release_check]
     if: needs.release_check.outputs.exists == 'false'
     runs-on: ubuntu-latest
