@@ -305,7 +305,16 @@ ipcMain.handle("app:getVersion", () => {
   return app.getVersion();
 });
 
-ipcMain.handle("app:checkForUpdate", () => checkForControlUpdate());
+let updateCheckPromise: Promise<UpdateCheckResult> | null = null;
+
+function getControlUpdateCheck(): Promise<UpdateCheckResult> {
+  if (!updateCheckPromise) {
+    updateCheckPromise = checkForControlUpdate();
+  }
+  return updateCheckPromise;
+}
+
+ipcMain.handle("app:checkForUpdate", () => getControlUpdateCheck());
 
 ipcMain.handle("shell:openExternal", async (_event, url: string) => {
   if (url.startsWith("http://") || url.startsWith("https://")) {
