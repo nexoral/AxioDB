@@ -299,8 +299,17 @@ jobs:
         run: npm run node-test mcp-functional
 
   node_matrix_test:
-    needs: [detect_changes, auth_rbac_gate, tcp_auth_rbac_gate, tcp_noauth_compat_gate, http_api_gate, tcp_transaction_gate, tcp_tls_gate, mcp_functional_gate]
-    if: needs.detect_changes.outputs.run_test == 'true'
+    needs: [auth_rbac_gate, tcp_auth_rbac_gate, tcp_noauth_compat_gate, http_api_gate, tcp_transaction_gate, tcp_tls_gate, mcp_functional_gate]
+    if: >-
+      always() &&
+      !cancelled() &&
+      needs.auth_rbac_gate.result == 'success' &&
+      needs.tcp_auth_rbac_gate.result == 'success' &&
+      needs.tcp_noauth_compat_gate.result == 'success' &&
+      needs.http_api_gate.result == 'success' &&
+      needs.tcp_transaction_gate.result == 'success' &&
+      needs.tcp_tls_gate.result == 'success' &&
+      needs.mcp_functional_gate.result == 'success'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -353,8 +362,17 @@ jobs:
         run: npm run benchmark
 
   bun_matrix_test:
-    needs: [detect_changes, auth_rbac_gate, tcp_auth_rbac_gate, tcp_noauth_compat_gate, http_api_gate, tcp_transaction_gate, tcp_tls_gate, mcp_functional_gate]
-    if: needs.detect_changes.outputs.run_test == 'true'
+    needs: [auth_rbac_gate, tcp_auth_rbac_gate, tcp_noauth_compat_gate, http_api_gate, tcp_transaction_gate, tcp_tls_gate, mcp_functional_gate]
+    if: >-
+      always() &&
+      !cancelled() &&
+      needs.auth_rbac_gate.result == 'success' &&
+      needs.tcp_auth_rbac_gate.result == 'success' &&
+      needs.tcp_noauth_compat_gate.result == 'success' &&
+      needs.http_api_gate.result == 'success' &&
+      needs.tcp_transaction_gate.result == 'success' &&
+      needs.tcp_tls_gate.result == 'success' &&
+      needs.mcp_functional_gate.result == 'success'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -521,7 +539,7 @@ jobs:
         run: docker push ${{ secrets.DOCKERHUB_USERNAME }}/axiodb:latest
 
   release_check:
-    name: Check CLI release version
+    name: Check whether a release is needed
     needs: [detect_changes]
     if: needs.detect_changes.outputs.run_release == 'true'
     runs-on: ubuntu-latest
@@ -543,7 +561,7 @@ jobs:
           echo "version=${VERSION}" >> $GITHUB_OUTPUT
           echo "CLI version: ${VERSION}"
 
-      - name: Check if release should be created
+      - name: Compare version with published releases
         id: check
         run: |
           TAG="axiodb-v${{ steps.version.outputs.version }}"
@@ -715,7 +733,7 @@ jobs:
           if-no-files-found: error
 
   publish_release:
-    name: Publish combined GitHub release
+    name: Publish GitHub release
     needs: [release_check, build_linux_release_assets, build_windows_release_assets]
     if: needs.release_check.outputs.exists == 'false'
     runs-on: ubuntu-latest
