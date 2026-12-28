@@ -1,0 +1,39 @@
+schema: spec-driven
+
+context: |
+  AxioDB is an embedded database with a TypeScript core and supported surfaces:
+  HTTP API on 27018, TCP on 27019, MCP on 27020, the Go CLI, Electron Control,
+  Docker, and the Document site. Preserve existing public contracts and
+  user-facing features unless a change explicitly updates them. Changes that
+  affect core behavior must identify affected surfaces, documentation, and
+  release artifacts. Keep Node, Bun, and Deno compatibility where supported,
+  and keep Windows, macOS, and Linux packaging compatible. Follow the root and
+  scoped AGENTS.md files for validation, security, version synchronization, and
+  documentation requirements.
+
+rules:
+  proposal:
+    - State the user-facing problem, intended outcome, and scope boundaries.
+    - Identify affected AxioDB surfaces and compatibility risks.
+  specs:
+    - Describe observable behavior with clear acceptance criteria.
+    - Preserve existing behavior unless the requirement explicitly changes it.
+    - Do not include credentials, tokens, private keys, or customer data.
+  design:
+    - Trace the existing call chain before proposing new abstractions.
+    - Prefer existing platform capabilities and dependencies.
+    - Include API, CLI, MCP, Electron, Docker, documentation, or release impacts when applicable.
+  tasks:
+    - Make tasks small, ordered, and independently reviewable.
+    - Include affected files or subsystems and required validation for each task.
+
+operations:
+  apply:
+    guidance:
+      - Read the repository and scoped AGENTS.md instructions before editing.
+      - Keep implementation aligned with the approved proposal, design, and tasks.
+      - Update documentation and versioned surfaces when the change requires it.
+  archive:
+    guidance:
+      - Verify completed behavior is represented in the main specifications.
+      - Keep the archived change as a readable record of the decision and implementation.
