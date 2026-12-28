@@ -424,6 +424,7 @@ jobs:
         run: npm run bun-benchmark
 
   publish_to_npm:
+    name: Publish to npm
     needs: [detect_changes, node_matrix_test, bun_matrix_test]
     if: needs.detect_changes.outputs.run_npm_github == 'true'
     runs-on: ubuntu-latest
@@ -459,6 +460,7 @@ jobs:
         run: npm publish --access public
 
   publish_to_github:
+    name: Publish to GitHub Packages
     needs: [detect_changes, node_matrix_test, bun_matrix_test]
     if: needs.detect_changes.outputs.run_npm_github == 'true'
     runs-on: ubuntu-latest
@@ -494,6 +496,7 @@ jobs:
         run: npm publish --registry=https://npm.pkg.github.com --scope=@${{ secrets.GIT_USER_NAME }} --access public
 
   publish_to_dockerhub:
+    name: Publish to Docker Hub
     needs: [detect_changes, node_matrix_test, bun_matrix_test]
     if: needs.detect_changes.outputs.run_docker == 'true'
     runs-on: ubuntu-latest
