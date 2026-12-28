@@ -19,8 +19,10 @@ if (process.platform === "win32") {
 // In-memory session cookie store for AxioDB sessions
 const cookieStore = new Map<string, string>();
 
-const LATEST_CONTROL_PACKAGE_URL = "https://raw.githubusercontent.com/nexoral/AxioDB/main/electron/package.json";
+const LATEST_RELEASES_URL = "https://api.github.com/repos/nexoral/AxioDB/releases?per_page=10";
+const RELEASE_TAG_PREFIX = "axiodb-v";
 const UPDATE_CHECK_TIMEOUT_MS = 5000;
+const UPDATE_RESPONSE_MAX_BYTES = 256 * 1024;
 const SEMVER_PATTERN = /^(\d+)\.(\d+)\.(\d+)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
 
 type VersionParts = readonly [number, number, number];
@@ -46,10 +48,10 @@ function isNewerVersion(candidate: VersionParts, current: VersionParts): boolean
   return false;
 }
 
-function readLatestControlPackage(): Promise<unknown> {
+function readLatestReleases(): Promise<unknown> {
   return new Promise((resolve, reject) => {
-    const request = https.get(LATEST_CONTROL_PACKAGE_URL, {
-      headers: { Accept: "application/json", "User-Agent": "AxioDB-Control" },
+    const request = https.get(LATEST_RELEASES_URL, {
+      headers: { Accept: "application/vnd.github+json", "User-Agent": "AxioDB-Control" },
       timeout: UPDATE_CHECK_TIMEOUT_MS,
     }, (response) => {
       if ((response.statusCode || 0) < 200 || (response.statusCode || 0) >= 300) {
@@ -62,7 +64,7 @@ function readLatestControlPackage(): Promise<unknown> {
       response.setEncoding("utf8");
       response.on("data", (chunk: string) => {
         body += chunk;
-        if (body.length > 64 * 1024) {
+        if (body.length > UPDATE_RESPONSE_MAX_BYTES) {
           response.destroy(new Error("Update metadata response is too large"));
         }
       });
@@ -87,26 +89,36 @@ async function checkForControlUpdate(): Promise<UpdateCheckResult> {
   if (!currentParts) return { available: false, currentVersion };
 
   try {
-    const packageInfo = await readLatestControlPackage();
-    if (!packageInfo || typeof packageInfo !== "object" || Array.isArray(packageInfo) || !("version" in packageInfo)) {
+    const releases = await readLatestReleases();
+    if (!Array.isArray(releases)) {
       return { available: false, currentVersion };
     }
 
-    if (typeof packageInfo.version !== "string") {
-      return { available: false, currentVersion };
+    let latest: { version: string; parts: VersionParts } | null = null;
+    for (const entry of releases) {
+      if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
+      const release = entry as { tag_name?: unknown; draft?: unknown; prerelease?: unknown };
+      if (release.draft === true || release.prerelease === true) continue;
+      if (typeof release.tag_name !== "string" || !release.tag_name.startsWith(RELEASE_TAG_PREFIX)) continue;
+
+      const version = release.tag_name.slice(RELEASE_TAG_PREFIX.length).trim();
+      const parts = parseVersion(version);
+      if (!parts) continue;
+
+      if (!latest || isNewerVersion(parts, latest.parts)) {
+        latest = { version, parts };
+      }
     }
 
-    const latestVersion = packageInfo.version.trim();
-    const latestParts = parseVersion(latestVersion);
-    if (!latestParts || !isNewerVersion(latestParts, currentParts)) {
+    if (!latest || !isNewerVersion(latest.parts, currentParts)) {
       return { available: false, currentVersion };
     }
 
     return {
       available: true,
       currentVersion,
-      latestVersion,
-      releaseUrl: `https://github.com/nexoral/AxioDB/releases/tag/axiodb-v${latestVersion}`,
+      latestVersion: latest.version,
+      releaseUrl: `https://github.com/nexoral/AxioDB/releases/tag/${RELEASE_TAG_PREFIX}${latest.version}`,
     };
   } catch {
     return { available: false, currentVersion };
