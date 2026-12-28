@@ -62,7 +62,9 @@ func runServe(cmd *cobra.Command, modeName, password string) (runErr error) {
 	errorOutput := cmd.ErrOrStderr()
 	ctx := cmd.Context()
 
-	fmt.Fprintf(output, "Preparing AxioDB %s server...\n", config.Mode)
+	fmt.Fprintf(output, "AxioDB local server · %s mode\n", strings.ToUpper(config.Mode))
+	fmt.Fprintln(output, "────────────────────────────────────────")
+	fmt.Fprintln(output, "Preparing runtime")
 	bunPath, err := serve.EnsureBun(ctx, output)
 	if err != nil {
 		return err
@@ -87,8 +89,8 @@ func runServe(cmd *cobra.Command, modeName, password string) (runErr error) {
 		return fmt.Errorf("write temporary server.js: %w", err)
 	}
 
-	fmt.Fprintf(output, "Temporary data directory: %s\n", filepath.Join(tempDir, "AxioDB"))
-	fmt.Fprintln(output, "Installing the AxioDB package with Bun...")
+	fmt.Fprintf(output, "Data directory  %s\n", filepath.Join(tempDir, "AxioDB"))
+	fmt.Fprintln(output, "Installing server package")
 	if err := installAxioDB(ctx, bunPath, tempDir, output, errorOutput); err != nil {
 		return err
 	}
@@ -113,7 +115,7 @@ func runServe(cmd *cobra.Command, modeName, password string) (runErr error) {
 	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
 	defer signal.Stop(signals)
 
-	fmt.Fprintln(output, "Starting server...")
+	fmt.Fprintln(output, "Starting enabled services")
 	if err := child.Start(); err != nil {
 		return fmt.Errorf("start Bun server: %w", err)
 	}
@@ -131,29 +133,29 @@ func runServe(cmd *cobra.Command, modeName, password string) (runErr error) {
 			return errors.Join(err, fmt.Errorf("stop failed server: %w", stopErr))
 		}
 		if errors.Is(err, serve.ErrInterrupted) {
-			fmt.Fprintln(output, "\nReceived interrupt. Stopping server...")
-			fmt.Fprintln(output, "Server stopped. Removing temporary data...")
+			fmt.Fprintln(output, "\nStopping server")
+			fmt.Fprintln(output, "Removing temporary data")
 			return nil
 		}
 		return err
 	}
 
 	printReady(output, config, password)
-	fmt.Fprintln(output, "Press Ctrl+C to stop the server and delete its temporary data.")
+	fmt.Fprintln(output, "Press Ctrl+C to stop the server and remove its temporary data.")
 
 	select {
 	case received := <-signals:
-		fmt.Fprintf(output, "\nReceived %s. Stopping server...\n", received)
+		fmt.Fprintf(output, "\nReceived %s · stopping server\n", received)
 		if err := stopChild(child, childDone); err != nil && !isExpectedProcessExit(err) {
 			return fmt.Errorf("stop server: %w", err)
 		}
-		fmt.Fprintln(output, "Server stopped. Removing temporary data...")
+		fmt.Fprintln(output, "Removing temporary data")
 		return nil
 	case err := <-childDone:
 		if err != nil && !isExpectedProcessExit(err) {
 			return fmt.Errorf("server stopped unexpectedly: %w", err)
 		}
-		fmt.Fprintln(output, "Server stopped. Removing temporary data...")
+		fmt.Fprintln(output, "Removing temporary data")
 		return nil
 	}
 }
@@ -198,23 +200,24 @@ func validatePassword(config serve.ModeConfig, password string) error {
 }
 
 func printReady(output io.Writer, config serve.ModeConfig, password string) {
-	fmt.Fprintln(output, "Server started.")
+	fmt.Fprintln(output, "\nServer ready")
+	fmt.Fprintln(output, "────────────────────────────────────────")
 	if config.HasHTTP() {
-		fmt.Fprintf(output, "  HTTP API:  http://localhost:%d/api\n", serve.HTTPPort)
+		fmt.Fprintf(output, "  HTTP API   http://localhost:%d/api\n", serve.HTTPPort)
 	}
 	if config.HasTCP() {
-		fmt.Fprintf(output, "  TCP:      axiodb://localhost:%d\n", serve.TCPPort)
+		fmt.Fprintf(output, "  TCP        axiodb://localhost:%d\n", serve.TCPPort)
 		if config.TCPAuth {
-			fmt.Fprintln(output, "  TCP auth: enabled")
+			fmt.Fprintln(output, "  TCP access authenticated")
 		}
 	}
 	if config.HasMCP() {
-		fmt.Fprintf(output, "  MCP:       http://localhost:%d\n", serve.MCPPort)
+		fmt.Fprintf(output, "  MCP        http://localhost:%d\n", serve.MCPPort)
 	}
 	if password == "" && config.UsesTCPAuth() {
 		// http/full have a control server to rotate through; tcp-auth now requires a
 		// password, so it can never reach this branch.
-		fmt.Fprintf(output, "  Admin:    %s / %s - change it in the HTTP API or Desktop GUI before using TCP\n",
+		fmt.Fprintf(output, "  Admin      %s / %s · change this password in the HTTP API or desktop app before using TCP\n",
 			serve.DefaultAdminUsername, serve.DefaultAdminPassword)
 	}
 }

@@ -5,9 +5,11 @@ const TestRunner = require('../helpers/TestRunner');
 const { assert } = require('../helpers/assertions');
 const fs = require('fs');
 const path = require('path');
+const os = require('os');
 const http = require('http');
 
 const { AxioDB } = require('../../../axiodb.js');
+const { getAxioDBPackageInfo } = require('../../../lib/Helper/PackageInfo.helper.js');
 
 const PORT = 27018;
 
@@ -688,6 +690,103 @@ class HTTPAPITests extends TestRunner {
       await this.test('GET /api/info - returns server info', async () => {
         const res = await request('GET', '/api/info', this.cookieHeader());
         assert.equal(res.body.statusCode, 200);
+        const packageInfo = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+        assert.equal(res.body.data.Package_Name, packageInfo.name);
+        assert.equal(res.body.data.AxioDB_Version, packageInfo.version);
+        assert.equal(res.body.data.Author_Name, packageInfo.author);
+        assert.equal(res.body.data.License, packageInfo.license);
+      });
+
+      await this.test('Package lookup supports the installed Go CLI dependency layout', async () => {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'axiodb-package-installed-'));
+        const moduleDirectory = path.join(root, 'node_modules', 'axiodb');
+        fs.mkdirSync(moduleDirectory, { recursive: true });
+        fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ dependencies: { axiodb: '^28.58.2' } }));
+        fs.writeFileSync(path.join(moduleDirectory, 'package.json'), JSON.stringify({
+          name: 'axiodb', version: '28.58.2', author: 'AxioDB Team', license: 'MIT',
+        }));
+
+        try {
+          const info = await getAxioDBPackageInfo(moduleDirectory, root);
+          assert.equal(info.name, 'axiodb');
+          assert.equal(info.version, '28.58.2');
+          assert.equal(info.author, 'AxioDB Team');
+          assert.equal(info.license, 'MIT');
+        } finally {
+          fs.rmSync(root, { recursive: true, force: true });
+        }
+      });
+
+      await this.test('Package lookup supports compiled helper and router layouts', async () => {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'axiodb-package-compiled-'));
+        const helperRoot = path.join(root, 'helper-layout');
+        const routerRoot = path.join(root, 'router-layout');
+        fs.mkdirSync(path.join(helperRoot, 'lib', 'Helper'), { recursive: true });
+        fs.mkdirSync(path.join(routerRoot, 'lib', 'server', 'router'), { recursive: true });
+        fs.writeFileSync(path.join(helperRoot, 'package.json'), JSON.stringify({ name: 'axiodb', version: '28.58.2' }));
+        fs.writeFileSync(path.join(routerRoot, 'package.json'), JSON.stringify({ name: 'axiodb', version: '28.58.3' }));
+
+        try {
+          const helperInfo = await getAxioDBPackageInfo(path.join(helperRoot, 'lib', 'Helper'), root);
+          const routerInfo = await getAxioDBPackageInfo(path.join(routerRoot, 'lib', 'server', 'router'), root);
+          assert.equal(helperInfo.version, '28.58.2');
+          assert.equal(routerInfo.version, '28.58.3');
+        } finally {
+          fs.rmSync(root, { recursive: true, force: true });
+        }
+      });
+
+      await this.test('Package lookup skips unrelated manifests and uses the working-directory fallback', async () => {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'axiodb-package-fallback-'));
+        const moduleDirectory = path.join(root, 'node_modules', 'axiodb', 'lib');
+        const workingDirectory = path.join(root, 'runtime');
+        fs.mkdirSync(moduleDirectory, { recursive: true });
+        fs.mkdirSync(path.dirname(path.resolve(moduleDirectory, '../../package.json')), { recursive: true });
+        fs.mkdirSync(workingDirectory, { recursive: true });
+        fs.writeFileSync(path.join(moduleDirectory, 'package.json'), JSON.stringify({ name: 'unrelated', version: '9.9.9' }));
+        fs.writeFileSync(path.resolve(moduleDirectory, '../../package.json'), JSON.stringify({ name: 'axiodb', version: '28.58.2' }));
+
+        try {
+          const info = await getAxioDBPackageInfo(moduleDirectory, workingDirectory);
+          assert.equal(info.name, 'axiodb');
+          assert.equal(info.version, '28.58.2');
+        } finally {
+          fs.rmSync(root, { recursive: true, force: true });
+        }
+
+        const cwdRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'axiodb-package-cwd-'));
+        try {
+          const workingDirectory = path.join(cwdRoot, 'runtime');
+          fs.mkdirSync(workingDirectory);
+          fs.writeFileSync(path.join(workingDirectory, 'package.json'), JSON.stringify({ name: 'axiodb', version: '28.58.4' }));
+          const info = await getAxioDBPackageInfo(path.join(cwdRoot, 'other', 'lib', 'Helper'), workingDirectory);
+          assert.equal(info.version, '28.58.4');
+        } finally {
+          fs.rmSync(cwdRoot, { recursive: true, force: true });
+        }
+      });
+
+      await this.test('Package lookup rejects wrong package names and returns the missing-file fallback', async () => {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'axiodb-package-missing-'));
+        try {
+          const moduleDirectory = path.join(root, 'one', 'two', 'three');
+          fs.mkdirSync(moduleDirectory, { recursive: true });
+          fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'not-axiodb', version: '28.58.2' }));
+          const info = await getAxioDBPackageInfo(moduleDirectory, root);
+          assert.equal(info.name, 'axiodb');
+          assert.equal(info.version, 'unknown');
+          assert.equal(info.author, 'Ankan Saha');
+          assert.equal(info.license, 'MIT');
+
+          fs.rmSync(path.join(root, 'package.json'));
+          const missingInfo = await getAxioDBPackageInfo(moduleDirectory, root);
+          assert.equal(missingInfo.name, 'axiodb');
+          assert.equal(missingInfo.version, 'unknown');
+          assert.equal(missingInfo.author, 'Ankan Saha');
+          assert.equal(missingInfo.license, 'MIT');
+        } finally {
+          fs.rmSync(root, { recursive: true, force: true });
+        }
       });
 
       await this.test('GET /api/system - returns system details', async () => {
@@ -696,6 +795,8 @@ class HTTPAPITests extends TestRunner {
         assert.exists(res.body.data.process);
         assert.exists(res.body.data.memory);
         assert.exists(res.body.data.services);
+        const packageInfo = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+        assert.equal(res.body.data.instance.version, packageInfo.version);
         const tcpService = res.body.data.services.find((s) => s.name === 'TCP Server');
         assert.exists(tcpService);
         assert.equal(tcpService.running, false);

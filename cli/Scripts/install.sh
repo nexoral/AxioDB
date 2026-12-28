@@ -136,48 +136,36 @@ elif [ "$TERM_WIDTH" -gt 130 ]; then
     TERM_WIDTH=130
 fi
 
-W_LEFT=$(( (TERM_WIDTH - 7) / 2 ))
-W_RIGHT=$(( TERM_WIDTH - 7 - W_LEFT ))
-
 make_bar() {
     local len=$1
     if [ "$len" -le 0 ]; then len=1; fi
     printf "─%.0s" $(seq 1 "$len")
 }
 
-pad_cell() {
-    local text="$1"
-    local target_width="$2"
-    local char_len=${#text}
-    local pad_len=$(( target_width - char_len ))
-    if [ "$pad_len" -lt 0 ]; then pad_len=0; fi
-    printf "%s%*s" "$text" "$pad_len" ""
-}
-
 panel_top() {
-    local tl="$1"
-    local tr="$2"
-    local rem_l=$(( W_LEFT - ${#tl} - 1 ))
-    local rem_r=$(( W_RIGHT - ${#tr} - 1 ))
-    echo -e "  ${CYAN}╭─${NC} ${BOLD}${tl}${NC} ${CYAN}$(make_bar $rem_l)┬─${NC} ${BOLD}${tr}${NC} ${CYAN}$(make_bar $rem_r)╮${NC}"
+    printf "\n  ${BOLD}${CYAN}%s${NC}\n" "$1"
+    printf "  ${DIM}%s${NC}\n" "$(make_bar $(( TERM_WIDTH - 2 )))"
 }
 
 panel_row() {
-    local l="$1"
-    local r="$2"
-    local pl=$(pad_cell "$l" "$W_LEFT")
-    local pr=$(pad_cell "$r" "$W_RIGHT")
-    echo -e "  ${CYAN}│${NC} ${pl} ${CYAN}│${NC} ${DIM}${pr}${NC} ${CYAN}│${NC}"
+    local message="$1"
+    case "$message" in
+        ✔*) printf "  ${GREEN}✓${NC}%s\n" "${message#✔}" ;;
+        ✖*) printf "  ${RED}✕${NC}%s\n" "${message#✖}" ;;
+        !*) printf "  ${YELLOW}!${NC}%s\n" "${message#!}" ;;
+        *)  printf "  %s\n" "$message" ;;
+    esac
 }
 
 panel_bottom() {
-    echo -e "  ${CYAN}╰$(make_bar $(( W_LEFT + 2 )))┴$(make_bar $(( W_RIGHT + 2 )))╯${NC}"
+    printf "  ${DIM}%s${NC}\n" "$(make_bar $(( TERM_WIDTH - 2 )))"
 }
 
 echo ""
-echo -e "  ${CYAN}${BOLD}✦ AxioDB${NC} ${DIM}— Embedded Database for AI Agents${NC}"
+echo -e "  ${CYAN}${BOLD}✦ AxioDB${NC} ${DIM}— Embedded database${NC}"
 echo -e "  ${CYAN}$(make_bar $(( TERM_WIDTH - 2 )))${NC}"
 echo -e "  ${DIM}●${NC} System: ${BOLD}${OS}-${ARCH}${NC}   ${DIM}●${NC} Release: ${CYAN}v${VERSION}${NC}   ${DIM}●${NC} Engine: ${BOLD}Zero Native Deps${NC}"
+echo -e "  ${DIM}CLI destination:${NC} ${CLI_INSTALL_DIR}   ${DIM}Steps:${NC} Download  →  Verify  →  Install"
 echo ""
 
 # Detect interactive mode — when piped (curl ... | bash), stdin is not a TTY
@@ -185,10 +173,9 @@ if [ -n "$CHOICE" ]; then
     echo -e "  ${DIM}Using choice from environment:${NC} ${BOLD}$CHOICE${NC}"
 elif [ -t 0 ]; then
     panel_top "Target Selection" "Suggestions & AI Highlights"
-    panel_row "[1] CLI only   - Command-line tool (~5MB)" "> Interactive REPL: axiodb connect"
-    panel_row "[2] GUI only   - Desktop control app (~80MB)" "> AI Context Server: axiodb serve mcp"
+    panel_row "[1] CLI only   - Command-line tools" "> Interactive REPL: axiodb connect"
+    panel_row "[2] Desktop only - AxioDB Control" ">"
     panel_row "[3] Full Suite - CLI + GUI complete suite" "> Dual-Write Cache & Zero Native Deps"
-    panel_row "" "> Ports: HTTP 27018 | TCP 27019 | MCP 27020"
     panel_bottom
     echo ""
     read -p "  Enter selection [1-3] (default: 1): " USER_INPUT
@@ -465,9 +452,9 @@ case "$CHOICE" in
 esac
 
 echo ""
-panel_top "✦ AxioDB is Ready!" "Quick Start & AI Shortcuts"
+panel_top "✦ Installation complete" "Quick start"
 panel_row "$ axiodb --help      Explore CLI commands" "> TCP Server:    axiodb://127.0.0.1:27019"
 panel_row "$ axiodb connect     Interactive REPL"     "> Desktop GUI:   Run 'axiodb-control'"
-panel_row "$ axiodb serve mcp   AI Agent context"     "> Documentation: https://axiodb.in"
+panel_row "$ axiodb serve mcp   Start the MCP service" "> Documentation: https://axiodb.in"
 panel_bottom
 echo ""

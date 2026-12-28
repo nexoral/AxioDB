@@ -51,7 +51,9 @@ var connectCmd = &cobra.Command{
 
 		var currentDB, currentColl string
 
-		fmt.Println("AxioDB Shell. Type 'help' for commands, 'exit' to quit.")
+		fmt.Println("AxioDB Shell")
+		fmt.Printf("Connected to %s:%d over TCP\n", cfg.Host, cfg.Port)
+		fmt.Println("Type help to see commands, or exit to close the session.")
 
 		if cfg.Username == "" {
 			if _, err := commands.GetInstanceInfo(client); err != nil && isAuthRequiredError(err) {
@@ -164,7 +166,7 @@ func handleREPLInput(client *protocol.Client, input string, db, coll *string) er
 		} else {
 			*coll = ""
 		}
-		fmt.Printf("switched to %s\n", buildPrompt(*db, *coll))
+		fmt.Printf("Current context: %s\n", strings.TrimSuffix(buildPrompt(*db, *coll), "> "))
 
 	case input == "show dbs":
 		resp, err := commands.GetInstanceInfo(client)
@@ -658,9 +660,12 @@ func printDatabases(resp *protocol.Response) {
 		return
 	}
 
-	fmt.Printf("Databases (%s):\n", total)
+	if total == "" {
+		total = fmt.Sprintf("%d", len(databases))
+	}
+	fmt.Printf("Databases · %s total\n", total)
 	for _, db := range databases {
-		fmt.Printf("  - %s\n", db)
+		fmt.Printf("  • %s\n", db)
 	}
 }
 
@@ -679,44 +684,57 @@ func printCollections(resp *protocol.Response) {
 		return
 	}
 
-	fmt.Printf("Collections (%s):\n", total)
+	if total == "" {
+		total = fmt.Sprintf("%d", len(collections))
+	}
+	fmt.Printf("Collections · %s total\n", total)
 	for _, coll := range collections {
-		fmt.Printf("  - %s\n", coll)
+		fmt.Printf("  • %s\n", coll)
 	}
 }
 
 func printREPLHelp() {
-	fmt.Println(`Available commands:
-  use <db>                        Switch database
-  use <db>.<collection>           Switch database and collection
-  show dbs                        List all databases
-  show collections                List collections in current db
-  auth <user> <pass>              Authenticate with username and password
-  changePassword <cur> <new>      Change password for current account
-  info                            Get server runtime diagnostics
-  stats                           Get dashboard statistics
-  ping                            Test connection
-  clear                           Clear screen
-  db.createCollection(<name>)     Create collection
-  db.<coll>.insert(<json>)        Insert document
-  db.<coll>.insertMany(<json>)    Insert multiple documents
-  db.<coll>.find(<query>)         Query documents
-  db.<coll>.findOne(<query>)      Query single document
-  db.<coll>.updateOne(<q>, <u>)   Update one document
-  db.<coll>.updateMany(<q>, <u>)  Update many documents
-  db.<coll>.deleteOne(<query>)    Delete one document
-  db.<coll>.deleteMany(<query>)   Delete many documents
-  db.<coll>.aggregate(<pipeline>) Run aggregation
+	fmt.Println(`AxioDB Shell · Command reference
+
+Context
+  use <db>                        Select a database
+  use <db>.<collection>           Select a database and collection
+  show dbs                        List databases
+  show collections                List collections in the selected database
+
+Account and connection
+  auth <user> <pass>              Sign in to the server
+  changePassword <cur> <new>      Change the current account password
+  ping                            Check the connection
+  info                            Show server and runtime details
+  stats                           Show database statistics
+
+Documents · use db.<collection>.<operation>(...)
+  db.<coll>.insert(<json>)        Add one document
+  db.<coll>.insertMany(<json>)    Add multiple documents
+  db.<coll>.find(<query>)         Find matching documents
+  db.<coll>.findOne(<query>)      Find one matching document
+  db.<coll>.get(<id>)             Find a document by ID
+  db.<coll>.update(<id>, <json>)  Update a document by ID
+  db.<coll>.delete(<id>)          Delete a document by ID
+  db.<coll>.updateOne(<q>, <u>)   Update one matching document
+  db.<coll>.updateMany(<q>, <u>)  Update all matching documents
+  db.<coll>.deleteOne(<query>)    Delete one matching document
+  db.<coll>.deleteMany(<query>)   Delete all matching documents
   db.<coll>.countDocuments()      Count documents
-  db.<coll>.vectorSearch(<f>, <v>) Vector similarity search
-  db.<coll>.createIndex(<fields>) Create index
-  db.<coll>.dropIndex(<name>)     Drop index
+  db.<coll>.aggregate(<pipeline>) Run an aggregation pipeline
+  db.<coll>.vectorSearch(<f>, <v>) Search by vector similarity
+
+Collections and indexes
+  db.createCollection(<name>)     Create a collection
+  db.<coll>.createIndex(<fields>) Create an index
+  db.<coll>.dropIndex(<name>)     Remove an index
   db.<coll>.getIndexes()          List indexes
-  db.<coll>.get(<id>)             Get document by ID
-  db.<coll>.update(<id>, <json>)  Update document by ID
-  db.<coll>.delete(<id>)          Delete document by ID
-  help                            Show this help
-  exit / quit                     Exit shell`)
+
+Shell
+  help                            Show this command reference
+  clear                           Clear the terminal
+  exit / quit                     Close the session`)
 }
 
 func isAuthRequiredError(err error) bool {
