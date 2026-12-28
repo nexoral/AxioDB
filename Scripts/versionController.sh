@@ -134,9 +134,9 @@ sync_electron_version_label() {
   local NEW_VERSION="$1"
   # Match any existing version, not just CURRENT_VERSION — the label drifted to
   # 22.20.0 once and an exact-match sed silently stopped fixing it.
-  if [ -f "electron/src/layout/StatusBar.jsx" ]; then
-    sed -i "s/AxioDB Control v[0-9]\+\.[0-9]\+\.[0-9]\+/AxioDB Control v$NEW_VERSION/g" electron/src/layout/StatusBar.jsx
-    echo -e "  ${GREEN}Updated${NC} electron/src/layout/StatusBar.jsx"
+  if [ -f "electron/src/layout/StatusBar.tsx" ]; then
+    sed -i "s/AxioDB Control v[0-9]\+\.[0-9]\+\.[0-9]\+/AxioDB Control v$NEW_VERSION/g" electron/src/layout/StatusBar.tsx
+    echo -e "  ${GREEN}Updated${NC} electron/src/layout/StatusBar.tsx"
   fi
 }
 
@@ -246,7 +246,7 @@ select_targets() {
   local labels=(
     "1) Root package.json (package.json + package-lock.json + CONTRIBUTING.md)"
     "2) CLI (cli/VERSION + cli/cmd/version.go)"
-    "3) Electron GUI (electron/package.json + src/layout/StatusBar.jsx)"
+    "3) Electron GUI (electron/package.json + src/layout/StatusBar.tsx)"
     "4) Document site (package.json + llms.txt + llms-full.txt + index.html + changelog.ts + Footer.tsx)"
     "5) Docker (Docker/README.md version badge)"
     "6) Skill (axiodb/SKILL.md)"
