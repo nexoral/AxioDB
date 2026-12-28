@@ -23,12 +23,15 @@ function readOptionalString(value: unknown, fallback: string): string {
   return typeof value === "string" && value.length > 0 ? value : fallback;
 }
 
-export async function getAxioDBPackageInfo(): Promise<AxioDBPackageInfo> {
+export async function getAxioDBPackageInfo(
+  moduleDirectory: string = __dirname,
+  workingDirectory: string = process.cwd(),
+): Promise<AxioDBPackageInfo> {
   const packagePaths = [
-    path.resolve(__dirname, "package.json"),
-    path.resolve(__dirname, "../../package.json"),
-    path.resolve(__dirname, "../../../package.json"),
-    path.resolve(process.cwd(), "package.json"),
+    path.resolve(moduleDirectory, "package.json"),
+    path.resolve(moduleDirectory, "../../package.json"),
+    path.resolve(moduleDirectory, "../../../package.json"),
+    path.resolve(workingDirectory, "package.json"),
   ];
 
   for (const packagePath of packagePaths) {
