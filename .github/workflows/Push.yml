@@ -13,6 +13,8 @@ on:
       - 'Test/**'
       - 'Scripts/**'
       - 'cli/**'
+      - 'electron/**'
+      - '.github/workflows/Push.yml'
 
 permissions: read-all
 
@@ -27,7 +29,7 @@ jobs:
       # 'main' covers source/** and dependencies, so this fires the
       # Docker publish whenever source, or Docker/** itself changes - not just Docker/**.
       run_docker: ${{ steps.filter.outputs.docker == 'true' || steps.filter.outputs.main == 'true' }}
-      run_cli_release: ${{ steps.filter.outputs.cli == 'true' }}
+      run_release: ${{ steps.filter.outputs.cli == 'true' }}
     steps:
       - name: Checkout code
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -49,6 +51,7 @@ jobs:
               - 'Docker/**'
             cli:
               - 'cli/**'
+              - 'electron/**'
 
   auth_rbac_gate:
     name: "Gate 1 — Auth (RBAC) Test Suite"
@@ -517,25 +520,21 @@ jobs:
       - name: Push Docker image
         run: docker push ${{ secrets.DOCKERHUB_USERNAME }}/axiodb:latest
 
-  release_softwares:
-    name: "Release Softwares"
+  release_check:
+    name: Check CLI release version
     needs: [detect_changes]
-    if: needs.detect_changes.outputs.run_cli_release == 'true'
+    if: needs.detect_changes.outputs.run_release == 'true'
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      exists: ${{ steps.check.outputs.exists }}
     steps:
       - name: Checkout code
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
-
-      - name: Setup Go
-        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
-        with:
-          go-version: '1.22'
-          cache: true
-          cache-dependency-path: cli/go.sum
 
       - name: Read CLI version
         id: version
@@ -596,13 +595,46 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GIT_AUTH_TOKEN_FOR_RELEASE }}
 
-      - name: Build binaries
-        if: steps.check.outputs.exists == 'false'
+
+  build_linux_release_assets:
+    name: Build Linux, macOS, and CLI release assets
+    needs: [release_check]
+    if: needs.release_check.outputs.exists == 'false'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Setup Go
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version: '1.22'
+          cache: true
+          cache-dependency-path: cli/go.sum
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: electron/package-lock.json
+
+      - name: Cache electron-builder artifacts
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.cache/electron
+            ~/.cache/electron-builder
+          key: ${{ runner.os }}-electron-builder-${{ hashFiles('electron/package-lock.json') }}
+          restore-keys: |
+            ${{ runner.os }}-electron-builder-
+
+      - name: Build CLI binaries and Linux/macOS desktop packages
         run: |
           cd cli
           mkdir -p bin
-          VERSION=$(cat VERSION | tr -d '[:space:]')
-
           GOOS=linux    GOARCH=amd64 go build -ldflags="-s -w" -o bin/axiodb_linux_amd64 .
           GOOS=linux    GOARCH=arm64 go build -ldflags="-s -w" -o bin/axiodb_linux_arm64 .
           GOOS=linux    GOARCH=386   go build -ldflags="-s -w" -o bin/axiodb_linux_386 .
@@ -615,65 +647,108 @@ jobs:
           GOOS=freebsd  GOARCH=amd64 go build -ldflags="-s -w" -o bin/axiodb_freebsd_amd64 .
           GOOS=openbsd  GOARCH=amd64 go build -ldflags="-s -w" -o bin/axiodb_openbsd_amd64 .
           GOOS=netbsd   GOARCH=amd64 go build -ldflags="-s -w" -o bin/axiodb_netbsd_amd64 .
+          cd ..
 
-          cd bin
+          mkdir -p release-assets/cli release-assets/gui
+          cp cli/bin/axiodb_* release-assets/cli/
+          cd cli/bin
           sha256sum axiodb_* > checksums.txt
-          cp ../Scripts/install.sh .
-          cp ../Scripts/install.ps1 .
+          cd ../..
+          cp cli/bin/checksums.txt release-assets/cli/
+          cp cli/Scripts/install.sh cli/Scripts/install.ps1 release-assets/cli/
+
+          cd electron
+          npm ci
+          npm run build:renderer
+          npm run build:main
+          npx electron-builder --linux deb AppImage --mac zip --publish never
+          cd ..
+
+          cp electron/release/*.deb release-assets/gui/
+          cp electron/release/*.AppImage release-assets/gui/
+          cp electron/release/*.zip release-assets/gui/
+
+      - name: Upload Linux release assets
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: linux-release-assets
+          path: release-assets/
+          if-no-files-found: error
+
+  build_windows_release_assets:
+    name: Build Windows desktop installer
+    needs: [release_check]
+    if: needs.release_check.outputs.exists == 'false'
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Setup Node.js
-        if: steps.check.outputs.exists == 'false'
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
           cache: 'npm'
           cache-dependency-path: electron/package-lock.json
 
-      - name: Cache electron-builder artifacts
-        if: steps.check.outputs.exists == 'false'
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: |
-            ~/.cache/electron
-            ~/.cache/electron-builder
-          key: ${{ runner.os }}-electron-builder-${{ hashFiles('electron/package-lock.json') }}
-          restore-keys: |
-            ${{ runner.os }}-electron-builder-
-
-      - name: Install Wine (for Windows cross-compile)
-        if: steps.check.outputs.exists == 'false'
+      - name: Build Windows desktop installer
+        working-directory: electron
         run: |
-          sudo dpkg --add-architecture i386
-          sudo apt-get update
-          sudo apt-get install -y wine64 wine32
-
-      - name: Build Electron app (all platforms)
-        if: steps.check.outputs.exists == 'false'
-        run: |
-          cd electron
           npm ci
           npm run build:renderer
           npm run build:main
-          npx electron-builder --linux deb AppImage --win nsis --mac zip
-        env:
-          GH_TOKEN: ${{ secrets.GIT_AUTH_TOKEN_FOR_RELEASE }}
+          npx electron-builder --win nsis --publish never
 
-      - name: Collect Electron artifacts
-        if: steps.check.outputs.exists == 'false'
+      - name: Stage Windows installer
+        shell: pwsh
         run: |
-          mkdir -p gui-artifacts
-          cp electron/release/*.deb gui-artifacts/ 2>/dev/null || true
-          cp electron/release/*.AppImage gui-artifacts/ 2>/dev/null || true
-          cp electron/release/*.exe gui-artifacts/ 2>/dev/null || true
-          cp electron/release/*.zip gui-artifacts/ 2>/dev/null || true
-          cd gui-artifacts
-          sha256sum * 2>/dev/null > gui_checksums.txt || true
+          New-Item -ItemType Directory -Force -Path release-assets | Out-Null
+          Copy-Item electron/release/*.exe release-assets/
+
+      - name: Upload Windows release assets
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: windows-release-assets
+          path: release-assets/*.exe
+          if-no-files-found: error
+
+  publish_release:
+    name: Publish combined GitHub release
+    needs: [release_check, build_linux_release_assets, build_windows_release_assets]
+    if: needs.release_check.outputs.exists == 'false'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Download Linux release assets
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: linux-release-assets
+          path: release-assets
+
+      - name: Download Windows release assets
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: windows-release-assets
+          path: windows-assets
+
+      - name: Combine desktop artifacts and generate checksums
+        run: |
+          mv windows-assets/*.exe release-assets/gui/
+          cd release-assets/gui
+          sha256sum * > gui_checksums.txt
+        shell: bash
 
       - name: Create GitHub Release
-        if: steps.check.outputs.exists == 'false'
+        if: needs.release_check.outputs.exists == 'false'
         run: |
-          TAG="axiodb-v${{ steps.version.outputs.version }}"
-          VERSION="${{ steps.version.outputs.version }}"
+          TAG="axiodb-v${{ needs.release_check.outputs.version }}"
+          VERSION="${{ needs.release_check.outputs.version }}"
 
           BODY=$(cat << 'RELEASEBODY'
           ## AxioDB vVERSION_PLACEHOLDER
@@ -781,30 +856,30 @@ jobs:
 
           shopt -s nullglob
           GUI_ARTIFACTS=(
-            gui-artifacts/*.deb
-            gui-artifacts/*.AppImage
-            gui-artifacts/*.exe
-            gui-artifacts/*.zip
-            gui-artifacts/gui_checksums.txt
+            release-assets/gui/*.deb
+            release-assets/gui/*.AppImage
+            release-assets/gui/*.exe
+            release-assets/gui/*.zip
+            release-assets/gui/gui_checksums.txt
           )
           shopt -u nullglob
 
           ARGS=(
-            cli/bin/axiodb_linux_amd64
-            cli/bin/axiodb_linux_arm64
-            cli/bin/axiodb_linux_386
-            cli/bin/axiodb_linux_arm
-            cli/bin/axiodb_darwin_amd64
-            cli/bin/axiodb_darwin_arm64
-            cli/bin/axiodb_windows_amd64.exe
-            cli/bin/axiodb_windows_arm64.exe
-            cli/bin/axiodb_windows_386.exe
-            cli/bin/axiodb_freebsd_amd64
-            cli/bin/axiodb_openbsd_amd64
-            cli/bin/axiodb_netbsd_amd64
-            cli/bin/checksums.txt
-            cli/bin/install.sh
-            cli/bin/install.ps1
+            release-assets/cli/axiodb_linux_amd64
+            release-assets/cli/axiodb_linux_arm64
+            release-assets/cli/axiodb_linux_386
+            release-assets/cli/axiodb_linux_arm
+            release-assets/cli/axiodb_darwin_amd64
+            release-assets/cli/axiodb_darwin_arm64
+            release-assets/cli/axiodb_windows_amd64.exe
+            release-assets/cli/axiodb_windows_arm64.exe
+            release-assets/cli/axiodb_windows_386.exe
+            release-assets/cli/axiodb_freebsd_amd64
+            release-assets/cli/axiodb_openbsd_amd64
+            release-assets/cli/axiodb_netbsd_amd64
+            release-assets/cli/checksums.txt
+            release-assets/cli/install.sh
+            release-assets/cli/install.ps1
           )
           ARGS+=("${GUI_ARTIFACTS[@]}")
           ARGS+=("--title" "$TAG" "--notes" "$BODY")
@@ -814,7 +889,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GIT_AUTH_TOKEN_FOR_RELEASE }}
 
       - name: Cleanup old CLI releases
-        if: steps.check.outputs.exists == 'false'
+        if: needs.release_check.outputs.exists == 'false'
         run: |
           release_tags=($(gh release list --limit 1000 --json tagName,createdAt \
             --jq 'sort_by(.createdAt) | reverse | .[].tagName' | grep -E '^(axiodb-v|cli-v)' || true))
