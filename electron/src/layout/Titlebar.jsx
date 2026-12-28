@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from "react";
+import { motion } from "framer-motion";
 import { useConnectionStore } from "../store/connectionStore";
 import { useAuthStore } from "../store/authStore";
 import axioLogo from "../assets/AXioDB.png";
 
-const Titlebar = () => {
+const Titlebar = ({ updateInfo = null }) => {
   const [isMaximized, setIsMaximized] = useState(false);
   const { isConnected, protocol, host, port, tls, noAuth, pingLatency, disconnect } = useConnectionStore();
   const { clearSession } = useAuthStore();
@@ -50,6 +51,25 @@ const Titlebar = () => {
       </div>
 
       <div className="no-drag ml-3 flex shrink-0 items-center gap-1">
+        {updateInfo?.available && updateInfo.releaseUrl && (
+          <motion.button
+            type="button"
+            onClick={() => window.electronAPI?.openExternal(updateInfo.releaseUrl)}
+            aria-label={`Update AxioDB Control to version ${updateInfo.latestVersion}`}
+            title={`Update available: v${updateInfo.latestVersion}`}
+            initial={{ opacity: 0, y: -4, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            whileHover={{ y: -1, scale: 1.02 }}
+            whileTap={{ scale: 0.97 }}
+            transition={{ duration: 0.2, ease: [0.2, 0.8, 0.2, 1] }}
+            className="mr-1 flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-brand-200 bg-brand-50 px-3 text-xs font-semibold text-brand-700 shadow-card transition-colors hover:border-brand-300 hover:bg-brand-100 hover:text-brand-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
+          >
+            <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 14v4a2 2 0 002 2h10a2 2 0 002-2v-4" />
+            </svg>
+            <span>Update available</span>
+          </motion.button>
+        )}
         {isConnected && (
           <button
             type="button"
