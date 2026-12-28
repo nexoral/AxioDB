@@ -5,6 +5,7 @@ import { useAuthStore } from "../store/authStore";
 import CreateUserModal from "../components/auth/CreateUserModal";
 import CreateRoleModal from "../components/auth/CreateRoleModal";
 import ResetPasswordModal from "../components/auth/ResetPasswordModal";
+import { permissionLabel } from "../utils/permissionLabels";
 
 const cardMotion = {
   initial: { opacity: 0, y: 12 },
@@ -286,7 +287,7 @@ const UserManagement = () => {
               </span>
               <div>
                 <h2 className="text-sm font-semibold text-slate-900">Roles & permissions</h2>
-                <p className="mt-0.5 text-xs text-slate-500">Capabilities granted to each role</p>
+                <p className="mt-0.5 text-xs text-slate-500">What each role can do</p>
               </div>
               <span className="ml-1 inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-slate-100 px-2 text-xs font-semibold tabular-nums text-slate-600">
                 {isLoading ? "—" : roles.length}
@@ -318,7 +319,7 @@ const UserManagement = () => {
                       </span>
                       <div className="min-w-0">
                         <h3 className="truncate text-sm font-semibold text-slate-900">{role.roleName}</h3>
-                        <p className="mt-0.5 text-xs text-slate-500">{role.permissions.length} capabilities</p>
+                        <p className="mt-0.5 text-xs text-slate-500">{role.permissions.length} permissions</p>
                       </div>
                     </div>
                     <span className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-semibold ${role.isSystemRole ? "bg-slate-100 text-slate-600" : "bg-violet-50 text-violet-700 ring-1 ring-violet-100"}`}>
@@ -327,8 +328,8 @@ const UserManagement = () => {
                   </div>
                   <div className="mt-4 flex flex-wrap gap-1.5 border-t border-slate-100 pt-3">
                     {role.permissions.map((permission) => (
-                      <span key={permission} title={permission} className="rounded-md border border-slate-200/80 bg-slate-50 px-2 py-1 font-mono text-[10px] text-slate-600 transition-colors group-hover:border-slate-200 group-hover:bg-white">
-                        {permission}
+                      <span key={permission} className="rounded-md border border-slate-200/80 bg-slate-50 px-2 py-1 text-[11px] text-slate-600 transition-colors group-hover:border-slate-200 group-hover:bg-white">
+                        {permissionLabel(permission)}
                       </span>
                     ))}
                   </div>
