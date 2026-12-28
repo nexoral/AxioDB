@@ -12,7 +12,17 @@ export interface ChangelogEntry {
  */
 export const changelog: ChangelogEntry[] = [
   {
-    version: "28.58.1",
+    version: "28.58.2",
+    date: "2026-12-28",
+    title: "Premium Electron redesign, live diagnostics, and package version resolution",
+    changes: [
+      "Electron Control Refresh: Redesigned the desktop interface with a polished light visual system, clearer navigation, refined window controls, and coordinated motion while preserving existing features",
+      "Dashboard Clarity: Improved database structure, collection metrics, runtime diagnostics, and import/export layouts; latency history now reflects the active connection session and updates from live health checks",
+      "Runtime Version Reporting: Unified HTTP /api/system and /api/info package metadata lookup, validating AxioDB package manifests and checking the installed package location used by the Go-launched Bun server",
+    ],
+  },
+  {
+    version: "28.58.2",
     date: "2026-12-14",
     title: "Socket.dev supply-chain hardening: zero child_process imports, unminified npm bundle, and Resend quota fix",
     changes: [

@@ -5,12 +5,19 @@
     <link>https://axiodb.in/changelog</link>
     <description>Release notes and version history for AxioDB: Embedded Database for AI Agents (verified on Node.js, Bun &amp; Deno).</description>
     <language>en</language>
-    <lastBuildDate>Sun, 27 Dec 2026 22:28:51 GMT</lastBuildDate>
+    <lastBuildDate>Mon, 28 Dec 2026 18:23:23 GMT</lastBuildDate>
     <atom:link href="https://axiodb.in/feed.xml" rel="self" type="application/rss+xml" />
     <item>
-      <title>AxioDB v28.58.1 — Socket.dev supply-chain hardening: zero child_process imports, unminified npm bundle, and Resend quota fix</title>
+      <title>AxioDB v28.58.2 — Premium Electron redesign, live diagnostics, and package version resolution</title>
       <link>https://axiodb.in/changelog</link>
-      <guid isPermaLink="false">axiodb-28.58.1</guid>
+      <guid isPermaLink="false">axiodb-28.58.2</guid>
+      <pubDate>Mon, 28 Dec 2026 00:00:00 GMT</pubDate>
+      <description>Electron Control Refresh: Redesigned the desktop interface with a polished light visual system, clearer navigation, refined window controls, and coordinated motion while preserving existing features | Dashboard Clarity: Improved database structure, collection metrics, runtime diagnostics, and import/export layouts; latency history now reflects the active connection session and updates from live health checks | Runtime Version Reporting: Unified HTTP /api/system and /api/info package metadata lookup, validating AxioDB package manifests and checking the installed package location used by the Go-launched Bun server</description>
+    </item>
+    <item>
+      <title>AxioDB v28.58.2 — Socket.dev supply-chain hardening: zero child_process imports, unminified npm bundle, and Resend quota fix</title>
+      <link>https://axiodb.in/changelog</link>
+      <guid isPermaLink="false">axiodb-28.58.2</guid>
       <pubDate>Mon, 14 Dec 2026 00:00:00 GMT</pubDate>
       <description>Removed Shell Access (child_process): Dropped WorkerProcess (spawn) from FolderManager.GetDirectorySize(), eliminating the only child_process import in the published axiodb.js bundle and resolving Socket.dev's yellow Shell access supply-chain risk alert | Faster Cross-Platform Directory Sizing: Replaced sequential fs.stat traversal in calculateDirectorySizeRecursively() with readdir({ withFileTypes: true }) and bounded Promise.all batches of 64 for consistent Node/Bun/Deno/Linux/macOS/Windows performance without spawning du or powershell | Unminified npm Bundle: Removed --minify from the tsup build script so axiodb.js ships readable JS (648.30 KB), clearing Socket.dev's Minified code alert and improving stack traces with negligible startup impact</description>
     </item>
