@@ -31,7 +31,7 @@ Full target → file map (each sed is the authoritative location):
 | --- | --- |
 | root | `package.json` · `package-lock.json` · `CONTRIBUTING.md` |
 | cli | `cli/VERSION` · `cli/cmd/version.go` |
-| electron | `electron/package.json` · `electron/src/layout/StatusBar.jsx` |
+| electron | `electron/package.json` · `electron/src/layout/StatusBar.tsx` |
 | document | `Document/package.json` · `public/llms.txt` · `public/llms-full.txt` · `Document/index.html` · `src/components/layout/Footer.tsx` · `src/data/changelog.ts` |
 | docker | `Docker/README.md` (badge) |
 | skill | `axiodb/SKILL.md` |
