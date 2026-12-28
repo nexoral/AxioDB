@@ -3,6 +3,7 @@ import apiClient from "../api/client";
 
 // Module-level cache to deduplicate in-flight requests and prevent race conditions
 const inflightFetches = new Map();
+let inflightDatabaseFetch = null;
 
 export const useDbStore = create((set, get) => ({
   databases: [],
@@ -72,67 +73,76 @@ export const useDbStore = create((set, get) => ({
     }
   },
 
-  fetchDatabases: async () => {
-    try {
-      set({ loadingTree: true, treeError: null });
-      const res = await apiClient.get("/api/db/databases");
-      const data = res.data?.data || {};
-      const list = Array.isArray(data.ListOfDatabases) ? data.ListOfDatabases : [];
-      set({ databases: list, loadingTree: false });
-      get().loadPinnedCollections();
+  fetchDatabases: () => {
+    if (inflightDatabaseFetch) return inflightDatabaseFetch;
 
-      // Automatically select first database if none selected (with empty collection so cards open)
-      if (list.length > 0 && !get().selectedDatabase) {
-        const firstDb = list[0];
-        set({
-          selectedDatabase: firstDb,
-          selectedCollection: "",
-        });
-      }
+    const request = (async () => {
+      try {
+        set({ loadingTree: true, treeError: null });
+        const res = await apiClient.get("/api/db/databases");
+        const data = res.data?.data || {};
+        const list = Array.isArray(data.ListOfDatabases) ? data.ListOfDatabases : [];
+        set({ databases: list, loadingTree: false });
+        get().loadPinnedCollections();
 
-      // Fetch collections for all databases in parallel and batch update once to avoid rapid re-renders
-      if (list.length > 0) {
-        Promise.all(
-          list.map(async (db) => {
-            try {
-              const collRes = await apiClient.get(`/api/collection/all/?databaseName=${encodeURIComponent(db)}`);
-              const collData = collRes.data?.data || {};
-              const collList = Array.isArray(collData.ListOfCollections) ? collData.ListOfCollections : [];
-              const metaStatus = Array.isArray(collData.collectionMetaStatus) ? collData.collectionMetaStatus : [];
-              const sizeMap = Array.isArray(collData.CollectionSizeMap) ? collData.CollectionSizeMap : [];
+        // Automatically select first database if none selected (with empty collection so cards open)
+        if (list.length > 0 && !get().selectedDatabase) {
+          const firstDb = list[0];
+          set({
+            selectedDatabase: firstDb,
+            selectedCollection: "",
+          });
+        }
 
-              const formatted = collList.map((collName) => {
-                const meta = metaStatus.find((m) => m.name === collName || m.collectionName === collName) || {};
-                const sizeEntry = sizeMap.find((s) => s.collectionName === collName || s.folderPath === collName || s.folderPath?.endsWith(`/${collName}`)) || {};
-                return {
-                  name: collName,
-                  count: sizeEntry.fileCount ?? meta.totalDocuments ?? meta.count ?? 0,
-                  size: sizeEntry.size ?? meta.size ?? 0,
-                };
-              });
-              return { db, formatted };
-            } catch {
-              return { db, formatted: [] };
+        // Fetch collections for all databases in parallel and batch update once to avoid rapid re-renders
+        if (list.length > 0) {
+          Promise.all(
+            list.map(async (db) => {
+              try {
+                const collRes = await apiClient.get(`/api/collection/all/?databaseName=${encodeURIComponent(db)}`);
+                const collData = collRes.data?.data || {};
+                const collList = Array.isArray(collData.ListOfCollections) ? collData.ListOfCollections : [];
+                const metaStatus = Array.isArray(collData.collectionMetaStatus) ? collData.collectionMetaStatus : [];
+                const sizeMap = Array.isArray(collData.CollectionSizeMap) ? collData.CollectionSizeMap : [];
+
+                const formatted = collList.map((collName) => {
+                  const meta = metaStatus.find((m) => m.name === collName || m.collectionName === collName) || {};
+                  const sizeEntry = sizeMap.find((s) => s.collectionName === collName || s.folderPath === collName || s.folderPath?.endsWith(`/${collName}`)) || {};
+                  return {
+                    name: collName,
+                    count: sizeEntry.fileCount ?? meta.totalDocuments ?? meta.count ?? 0,
+                    size: sizeEntry.size ?? meta.size ?? 0,
+                  };
+                });
+                return { db, formatted };
+              } catch {
+                return { db, formatted: [] };
+              }
+            })
+          ).then((results) => {
+            const newMap = { ...get().collectionsMap };
+            for (const { db, formatted } of results) {
+              newMap[db] = formatted;
             }
-          })
-        ).then((results) => {
-          const newMap = { ...get().collectionsMap };
-          for (const { db, formatted } of results) {
-            newMap[db] = formatted;
-          }
-          set({ collectionsMap: newMap });
-        });
-      }
+            set({ collectionsMap: newMap });
+          });
+        }
 
-      return list;
-    } catch (err) {
-      console.error("Failed to load databases:", err);
-      set({
-        loadingTree: false,
-        treeError: err.response?.data?.message || "Failed to load databases",
-      });
-      return [];
-    }
+        return list;
+      } catch (err) {
+        console.error("Failed to load databases:", err);
+        set({
+          loadingTree: false,
+          treeError: err.response?.data?.message || "Failed to load databases",
+        });
+        return [];
+      }
+    })();
+
+    inflightDatabaseFetch = request.finally(() => {
+      inflightDatabaseFetch = null;
+    });
+    return inflightDatabaseFetch;
   },
 
   fetchCollections: async (dbName, force = false) => {

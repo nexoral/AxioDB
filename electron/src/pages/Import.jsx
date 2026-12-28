@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import apiClient from "../api/client";
 import authApi from "../api/authApi";
@@ -195,12 +195,6 @@ const Import = () => {
       setExportingDb(null);
     }
   };
-
-  useEffect(() => {
-    if (!databases.length && !loadingDatabases) {
-      fetchDatabases();
-    }
-  }, [databases, loadingDatabases, fetchDatabases]);
 
   return (
     <div className="min-h-0 min-w-0 flex-1 overflow-y-auto bg-ink-50 px-5 py-6 sm:px-7 xl:px-9">
