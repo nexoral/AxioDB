@@ -16,6 +16,13 @@ export interface NetworkResponse<T = unknown> {
   data: T;
 }
 
+export interface UpdateCheckResult {
+  available: boolean;
+  currentVersion: string;
+  latestVersion?: string;
+  releaseUrl?: string;
+}
+
 contextBridge.exposeInMainWorld("electronAPI", {
   isElectron: true,
   platform: process.platform,
@@ -33,6 +40,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
 
   // App & Shell
   getVersion: () => ipcRenderer.invoke("app:getVersion"),
+  checkForUpdate: (): Promise<UpdateCheckResult> => ipcRenderer.invoke("app:checkForUpdate"),
   openExternal: (url: string) => ipcRenderer.invoke("shell:openExternal", url),
 
   // File picker & upload

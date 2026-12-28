@@ -37,11 +37,32 @@ const AppContent = () => {
   const { mustChangePassword } = useAuthStore();
   const [showForcePassword, setShowForcePassword] = useState(false);
   const [welcomeDismissed, setWelcomeDismissed] = useState(false);
+  const [updateInfo, setUpdateInfo] = useState(null);
 
   // Hydrate store from AxioDB on first render
   useEffect(() => {
     hydrate();
   }, [hydrate]);
+
+  useEffect(() => {
+    let active = true;
+    const checkForUpdate = window.electronAPI?.checkForUpdate;
+    if (!checkForUpdate) return undefined;
+
+    checkForUpdate()
+      .then((result) => {
+        if (active && result?.available && result.releaseUrl && result.latestVersion) {
+          setUpdateInfo(result);
+        }
+      })
+      .catch(() => {
+        // Update discovery is optional and must never affect the workspace.
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (mustChangePassword) {
@@ -89,7 +110,7 @@ const AppContent = () => {
   if (!hasSeenWelcome && !welcomeDismissed) {
     return (
       <div className="app-frame">
-        <Titlebar />
+        <Titlebar updateInfo={updateInfo} />
         <Welcome onGetStarted={(remember) => {
           if (remember) setHasSeenWelcome(true);
           setWelcomeDismissed(true);
@@ -102,7 +123,7 @@ const AppContent = () => {
   if (!isConnected) {
     return (
       <div className="app-frame">
-        <Titlebar />
+        <Titlebar updateInfo={updateInfo} />
         <ConnectionHub
           onConnected={() => {}}
           onForcePasswordChange={() => setShowForcePassword(true)}
@@ -118,7 +139,7 @@ const AppContent = () => {
   // Connected: Full Native Desktop Workspace
   return (
     <div className="app-frame">
-      <Titlebar />
+      <Titlebar updateInfo={updateInfo} />
 
       <ErrorBoundary>
         <MainLayout>

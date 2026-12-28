@@ -19,6 +19,100 @@ if (process.platform === "win32") {
 // In-memory session cookie store for AxioDB sessions
 const cookieStore = new Map<string, string>();
 
+const LATEST_CONTROL_PACKAGE_URL = "https://raw.githubusercontent.com/nexoral/AxioDB/main/electron/package.json";
+const UPDATE_CHECK_TIMEOUT_MS = 5000;
+const SEMVER_PATTERN = /^(\d+)\.(\d+)\.(\d+)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
+
+type VersionParts = readonly [number, number, number];
+
+type UpdateCheckResult = {
+  available: boolean;
+  currentVersion: string;
+  latestVersion?: string;
+  releaseUrl?: string;
+};
+
+function parseVersion(value: unknown): VersionParts | null {
+  if (typeof value !== "string") return null;
+  const match = SEMVER_PATTERN.exec(value.trim());
+  if (!match) return null;
+  return [Number(match[1]), Number(match[2]), Number(match[3])];
+}
+
+function isNewerVersion(candidate: VersionParts, current: VersionParts): boolean {
+  for (let index = 0; index < candidate.length; index += 1) {
+    if (candidate[index] !== current[index]) return candidate[index] > current[index];
+  }
+  return false;
+}
+
+function readLatestControlPackage(): Promise<unknown> {
+  return new Promise((resolve, reject) => {
+    const request = https.get(LATEST_CONTROL_PACKAGE_URL, {
+      headers: { Accept: "application/json", "User-Agent": "AxioDB-Control" },
+      timeout: UPDATE_CHECK_TIMEOUT_MS,
+    }, (response) => {
+      if ((response.statusCode || 0) < 200 || (response.statusCode || 0) >= 300) {
+        response.resume();
+        reject(new Error(`Update metadata request failed: ${response.statusCode || "unknown"}`));
+        return;
+      }
+
+      let body = "";
+      response.setEncoding("utf8");
+      response.on("data", (chunk: string) => {
+        body += chunk;
+        if (body.length > 64 * 1024) {
+          response.destroy(new Error("Update metadata response is too large"));
+        }
+      });
+      response.on("end", () => {
+        try {
+          resolve(JSON.parse(body) as unknown);
+        } catch (error) {
+          reject(error);
+        }
+      });
+      response.on("error", reject);
+    });
+
+    request.on("timeout", () => request.destroy(new Error("Update metadata request timed out")));
+    request.on("error", reject);
+  });
+}
+
+async function checkForControlUpdate(): Promise<UpdateCheckResult> {
+  const currentVersion = app.getVersion();
+  const currentParts = parseVersion(currentVersion);
+  if (!currentParts) return { available: false, currentVersion };
+
+  try {
+    const packageInfo = await readLatestControlPackage();
+    if (!packageInfo || typeof packageInfo !== "object" || Array.isArray(packageInfo) || !("version" in packageInfo)) {
+      return { available: false, currentVersion };
+    }
+
+    if (typeof packageInfo.version !== "string") {
+      return { available: false, currentVersion };
+    }
+
+    const latestVersion = packageInfo.version.trim();
+    const latestParts = parseVersion(latestVersion);
+    if (!latestParts || !isNewerVersion(latestParts, currentParts)) {
+      return { available: false, currentVersion };
+    }
+
+    return {
+      available: true,
+      currentVersion,
+      latestVersion,
+      releaseUrl: `https://github.com/nexoral/AxioDB/releases/tag/axiodb-v${latestVersion}`,
+    };
+  } catch {
+    return { available: false, currentVersion };
+  }
+}
+
 // Local AxioDB instance for app data persistence (connections, settings, etc.)
 const localDB = new AxioDB({
   HTTP: false,
@@ -210,6 +304,8 @@ ipcMain.handle("window:isMaximized", () => {
 ipcMain.handle("app:getVersion", () => {
   return app.getVersion();
 });
+
+ipcMain.handle("app:checkForUpdate", () => checkForControlUpdate());
 
 ipcMain.handle("shell:openExternal", async (_event, url: string) => {
   if (url.startsWith("http://") || url.startsWith("https://")) {
