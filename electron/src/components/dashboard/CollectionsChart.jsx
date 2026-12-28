@@ -1,94 +1,77 @@
-import { useReducedMotion } from 'framer-motion'
-import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import Card, { CardHeader } from '../ui/Card'
+import { motion, useReducedMotion } from 'framer-motion'
+import { CollectionIcon, DocumentTextIcon } from '@heroicons/react/outline'
+import Card from '../ui/Card'
 import { EmptyState, Skeleton } from '../ui/Feedback'
 
-const VIZ = [
-  'var(--color-viz-1)', 'var(--color-viz-2)', 'var(--color-viz-3)',
-  'var(--color-viz-4)', 'var(--color-viz-5)', 'var(--color-viz-6)'
-]
-
-/** Recharts' default tooltip doesn't inherit the app's surface treatment. */
-const ChartTooltip = ({ active, payload, label }) => {
-  if (!active || !payload?.length) return null
-
-  return (
-    <div className='rounded-lg border border-ink-200 bg-white px-3 py-2 shadow-float'>
-      <p className='text-xs font-semibold text-ink-900'>{label}</p>
-      <p className='mt-0.5 text-xs tabular-nums text-ink-600'>
-        {payload[0].value.toLocaleString()} documents
-      </p>
-      <p className='text-xs text-ink-400'>{payload[0].payload.database}</p>
-    </div>
-  )
-}
-
-/**
- * Documents per collection, flattened out of the dashboard's nodeTree.
- *
- * Horizontal bars because collection names are long and readable labels matter more than
- * chart convention here. Capped at the busiest 8 - beyond that the bars are too thin to
- * compare, and the tree view below already lists everything.
- */
 const CollectionsChart = ({ nodeTree = [], loading = false }) => {
   const reducedMotion = useReducedMotion()
-  const data = nodeTree
-    .flatMap((db) =>
-      (db.collections ?? []).map((collection) => ({
-        name: collection.name ?? collection,
-        database: db.name,
-        documents: collection.documentCount ?? 0
-      }))
-    )
-    .sort((a, b) => b.documents - a.documents)
-    .slice(0, 8)
+  const collections = (Array.isArray(nodeTree) ? nodeTree : []).flatMap((db) =>
+    (Array.isArray(db.collections) ? db.collections : []).map((collection) => ({
+      name: typeof collection === 'string' ? collection : collection.name,
+      database: db.name,
+      documents: Number.isFinite(collection.documentCount) ? Math.max(0, collection.documentCount) : 0
+    }))
+  ).sort((a, b) => b.documents - a.documents)
+  const visible = collections.slice(0, 8)
+  const total = collections.reduce((sum, collection) => sum + collection.documents, 0)
+  const largest = Math.max(1, ...visible.map((collection) => collection.documents))
 
   return (
-    <Card className='flex flex-col'>
-      <CardHeader
-        title='Documents per collection'
-        subtitle={data.length === 8 ? 'Busiest 8 collections' : 'All collections'}
-      />
-      <div className='flex-1 p-5'>
-        {loading
-          ? <Skeleton className='h-56 w-full' />
-          : data.length === 0
-            ? (
-              <EmptyState
-                className='py-10'
-                title='No collections yet'
-                description='Create a collection and its document count will chart here.'
-              />
-              )
-            : (
-              <ResponsiveContainer width='100%' height={224}>
-                <BarChart data={data} layout='vertical' margin={{ left: 8, right: 16, top: 4, bottom: 4 }}>
-                  <CartesianGrid horizontal={false} stroke='var(--color-ink-200)' />
-                  <XAxis
-                    type='number'
-                    allowDecimals={false}
-                    tick={{ fontSize: 11, fill: 'var(--color-ink-500)' }}
-                    axisLine={false}
-                    tickLine={false}
+    <Card className='min-w-0 overflow-hidden'>
+      <header className='flex items-start gap-3 border-b border-ink-200 px-5 py-4'>
+        <span className='grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-brand-100 bg-brand-50 text-brand-600'>
+          <CollectionIcon className='h-5 w-5' aria-hidden='true' />
+        </span>
+        <div className='min-w-0 flex-1'>
+          <h3 className='text-sm font-semibold text-ink-900'>Documents by collection</h3>
+          <p className='mt-1 text-xs leading-5 text-ink-500'>Compare how many documents each collection contains.</p>
+        </div>
+      </header>
+      {loading ? (
+        <div className='space-y-5 p-5'>{[0, 1, 2].map((key) => <Skeleton key={key} className='h-12 w-full' />)}</div>
+      ) : collections.length === 0 ? (
+        <EmptyState icon={<CollectionIcon className='h-6 w-6' />} title='No collections yet' description='Your collection sizes will appear here as you add data.' className='py-10' />
+      ) : (
+        <>
+          <div className='flex items-baseline justify-between gap-4 px-5 pb-2 pt-5'>
+            <div className='flex items-baseline gap-2'>
+              <span className='text-2xl font-semibold tracking-tight tabular-nums text-ink-900'>{total.toLocaleString()}</span>
+              <span className='text-xs text-ink-500'>documents in total</span>
+            </div>
+            <span className='text-xs text-ink-500'>{collections.length} {collections.length === 1 ? 'collection' : 'collections'}</span>
+          </div>
+          <ol className='max-h-80 space-y-4 overflow-y-auto px-5 py-4'>
+            {visible.map((collection) => (
+              <li key={`${collection.database}/${collection.name}`} className='min-w-0'>
+                <div className='mb-2 flex items-center justify-between gap-4'>
+                  <div className='flex min-w-0 items-center gap-2.5'>
+                    <DocumentTextIcon className='h-4 w-4 shrink-0 text-brand-600' aria-hidden='true' />
+                    <div className='min-w-0'>
+                      <p className='truncate text-sm font-medium text-ink-800' title={collection.name}>{collection.name}</p>
+                      <p className='truncate text-xs text-ink-500' title={collection.database}>{collection.database}</p>
+                    </div>
+                  </div>
+                  <p className='shrink-0 text-sm font-semibold tabular-nums text-ink-900'>
+                    {collection.documents.toLocaleString()} <span className='text-xs font-normal text-ink-500'>{collection.documents === 1 ? 'document' : 'documents'}</span>
+                  </p>
+                </div>
+                <div className='h-1.5 overflow-hidden rounded-full bg-ink-100' aria-hidden='true'>
+                  <motion.div
+                    className='h-full rounded-full bg-brand-500'
+                    initial={false}
+                    animate={{ width: `${collection.documents / largest * 100}%` }}
+                    transition={{ duration: reducedMotion ? 0 : 0.35, ease: 'easeOut' }}
                   />
-                  <YAxis
-                    type='category'
-                    dataKey='name'
-                    width={110}
-                    tick={{ fontSize: 11, fill: 'var(--color-ink-600)' }}
-                    axisLine={false}
-                    tickLine={false}
-                  />
-                  <Tooltip content={<ChartTooltip />} cursor={{ fill: 'var(--color-ink-100)' }} />
-                  <Bar dataKey='documents' radius={[0, 6, 6, 0]} isAnimationActive={!reducedMotion} animationDuration={400}>
-                    {data.map((entry, index) => (
-                      <Cell key={entry.name} fill={VIZ[index % VIZ.length]} />
-                    ))}
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
-              )}
-      </div>
+                </div>
+              </li>
+            ))}
+          </ol>
+          <p className='border-t border-ink-200 bg-ink-100/50 px-5 py-3 text-xs leading-5 text-ink-500'>
+            {collections.length > 8 ? 'Showing the 8 largest collections. ' : ''}
+            {total === 0 ? 'All collections are currently empty.' : 'Bar lengths are relative to the largest collection.'}
+          </p>
+        </>
+      )}
     </Card>
   )
 }

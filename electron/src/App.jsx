@@ -33,7 +33,7 @@ const MainLayout = ({ children }) => {
 };
 
 const AppContent = () => {
-  const { hasSeenWelcome, setHasSeenWelcome, isConnected, setPingLatency, getBaseUrl, hydrate, _loaded } = useConnectionStore();
+  const { hasSeenWelcome, setHasSeenWelcome, isConnected, connectionSession, recordLatencySample, getBaseUrl, hydrate, _loaded } = useConnectionStore();
   const { mustChangePassword } = useAuthStore();
   const [showForcePassword, setShowForcePassword] = useState(false);
   const [welcomeDismissed, setWelcomeDismissed] = useState(false);
@@ -49,24 +49,32 @@ const AppContent = () => {
     }
   }, [mustChangePassword]);
 
-  // Periodic health ping every 10 seconds while connected — keeps the
-  // "connected X ms" latency in the titlebar and status bar fresh.
   useEffect(() => {
     if (!isConnected) return;
+    let active = true;
+    let pending = false;
+    const baseUrl = getBaseUrl();
 
     const ping = async () => {
+      if (pending) return;
+      pending = true;
       try {
-        const res = await authApi.ping(getBaseUrl());
-        setPingLatency(res.latency);
+        const res = await authApi.ping(baseUrl);
+        if (active) recordLatencySample(connectionSession, res.latency);
       } catch {
-        setPingLatency(null);
+        if (active) recordLatencySample(connectionSession, null);
+      } finally {
+        pending = false;
       }
     };
 
     ping();
     const interval = setInterval(ping, 10000);
-    return () => clearInterval(interval);
-  }, [isConnected, getBaseUrl, setPingLatency]);
+    return () => {
+      active = false;
+      clearInterval(interval);
+    };
+  }, [isConnected, connectionSession, getBaseUrl, recordLatencySample]);
 
   // Show nothing while hydrating from AxioDB
   if (!_loaded) {

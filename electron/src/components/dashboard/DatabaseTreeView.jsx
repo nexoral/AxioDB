@@ -1,125 +1,188 @@
-import { useEffect, useMemo, useState } from 'react'
-import Card, { CardHeader } from '../ui/Card'
-import { Badge, EmptyState, Skeleton } from '../ui/Feedback'
+import { useEffect, useId, useMemo, useState } from 'react'
+import { ChevronRightIcon, CollectionIcon, DatabaseIcon } from '@heroicons/react/outline'
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
+import Card from '../ui/Card'
+import { EmptyState, Skeleton } from '../ui/Feedback'
 
-/**
- * Expandable database → collection tree.
- *
- * Loading is now driven by the caller's `loading` prop. The previous version ran its own
- * `setTimeout(500)` "to simulate loading" over data it already had in props, which just made
- * the dashboard feel half a second slower than it was.
- */
-const DatabaseTreeView = ({ treeDB = [], loading = false }) => {
-  const [expanded, setExpanded] = useState({})
+const numberFormat = new Intl.NumberFormat()
 
-  const tree = useMemo(
-    () =>
-      (Array.isArray(treeDB) ? treeDB : []).map((db, dbIndex) => ({
-        id: `db${dbIndex + 1}`,
-        name: db.name,
-        collections: Array.isArray(db.collections)
-          ? db.collections.map((collection, colIndex) => ({
-              id: `db${dbIndex + 1}_col${colIndex + 1}`,
-              // Handles both the current object shape and the older bare-string form.
-              name: collection.name ?? collection,
-              documentCount: collection.documentCount ?? 0
-            }))
-          : []
-      })),
-    [treeDB]
-  )
+const countLabel = (total, noun) => `${numberFormat.format(total)} ${noun}${total === 1 ? '' : 's'}`
 
-  // Open the first database so the panel never reads as empty when data exists.
-  useEffect(() => {
-    if (tree.length > 0) setExpanded((current) => ({ [tree[0].id]: true, ...current }))
-  }, [tree])
+const readName = (entry) => typeof entry === 'string' ? entry : entry?.name
 
-  const toggle = (id) => setExpanded((current) => ({ ...current, [id]: !current[id] }))
+const readDocumentCount = (collection) => {
+  const count = collection?.documentCount
+  return Number.isFinite(count) && count >= 0 ? count : null
+}
+
+const readDatabase = (database) => {
+  const name = readName(database)
+  if (typeof name !== 'string' || !name) return null
+
+  const source = Array.isArray(database.collections) ? database.collections : []
+  const collections = source.flatMap((entry) => {
+    const collectionName = readName(entry)
+    return typeof collectionName === 'string' && collectionName
+      ? [{ name: collectionName, documentCount: readDocumentCount(entry) }]
+      : []
+  })
+  const documentCount = collections.some((collection) => collection.documentCount === null)
+    ? null
+    : collections.reduce((total, collection) => total + collection.documentCount, 0)
+
+  return { name, collections, documentCount }
+}
+
+const DatabaseSection = ({ database, isOpen, onToggle, reducedMotion }) => {
+  const detailsId = useId()
+  const { name, collections, documentCount } = database
 
   return (
-    <Card className='flex flex-col'>
-      <CardHeader
-        title='Database structure'
-        subtitle={`${tree.length} database${tree.length === 1 ? '' : 's'}`}
-      />
+    <li className={`rounded-xl border bg-white transition-colors ${isOpen ? 'border-brand-200' : 'border-ink-200'}`}>
+      <button
+        type='button'
+        onClick={onToggle}
+        aria-expanded={isOpen}
+        aria-controls={detailsId}
+        className={`flex w-full min-w-0 items-center gap-3 rounded-xl px-3 py-3 text-left transition-colors focus-visible:outline-offset-0 sm:gap-4 sm:px-4 ${
+          isOpen ? 'bg-brand-50/60 hover:bg-brand-50' : 'hover:bg-ink-100'
+        }`}
+      >
+        <span className='grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-100 text-brand-700'>
+          <DatabaseIcon className='h-5 w-5' aria-hidden='true' />
+        </span>
+        <span className='min-w-0 flex-1'>
+          <span className='block truncate text-sm font-semibold text-ink-900' title={name}>{name}</span>
+          <span className='mt-0.5 flex flex-wrap items-center gap-x-2 text-xs leading-5 tabular-nums text-ink-600'>
+            <span>{countLabel(collections.length, 'collection')}</span>
+            <span aria-hidden='true'>·</span>
+            <span>{documentCount === null ? 'Document count unavailable' : countLabel(documentCount, 'document')}</span>
+          </span>
+        </span>
+        <ChevronRightIcon
+          className={`h-4 w-4 shrink-0 transition-transform duration-200 ${isOpen ? 'rotate-90 text-brand-700' : 'text-ink-500'}`}
+          aria-hidden='true'
+        />
+      </button>
 
-      <div className='max-h-[19rem] flex-1 overflow-y-auto'>
-        {loading
-          ? (
-            <div className='space-y-3 p-5'>
-              {[0, 1, 2].map((i) => (
-                <div key={i} className='space-y-2'>
-                  <Skeleton className='h-7 w-3/5' />
-                  <div className='space-y-1.5 pl-8'>
-                    <Skeleton className='h-5 w-2/3' />
-                    <Skeleton className='h-5 w-1/2' />
+      <div id={detailsId} aria-hidden={!isOpen}>
+        <AnimatePresence initial={false}>
+          {isOpen && (
+            <motion.div
+              key='collections'
+              initial={{ height: reducedMotion ? 'auto' : 0, opacity: reducedMotion ? 1 : 0 }}
+              animate={{ height: 'auto', opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              transition={{ duration: reducedMotion ? 0 : 0.19, ease: [0.2, 0.8, 0.2, 1] }}
+              className='overflow-hidden'
+            >
+              {collections.length === 0 ? (
+                <p className='px-4 py-3 text-sm text-ink-600 sm:px-5'>No collections in this database.</p>
+              ) : (
+                <div className='px-3 pt-1 pb-2 sm:px-4'>
+                  <div aria-hidden='true' className='flex justify-between gap-2 border-b border-ink-200 px-2 py-2 text-xs font-medium text-ink-500'>
+                    <span>Collection</span>
+                    <span>Documents</span>
                   </div>
-                </div>
-              ))}
-            </div>
-            )
-          : tree.length === 0
-            ? (
-              <EmptyState
-                className='py-10'
-                title='No databases yet'
-                description='Databases you create will appear here with their collections.'
-              />
-              )
-            : (
-              <ul className='divide-y divide-ink-100'>
-                {tree.map((db) => {
-                  const isOpen = Boolean(expanded[db.id])
-
-                  return (
-                    <li key={db.id}>
-                      <button
-                        type='button'
-                        onClick={() => toggle(db.id)}
-                        aria-expanded={isOpen}
-                        className='flex w-full items-center gap-2 px-4 py-3 text-left transition-colors hover:bg-ink-50'
-                      >
-                        <svg
-                          className={`h-4 w-4 shrink-0 text-ink-400 transition-transform duration-200 ${isOpen ? 'rotate-90' : ''}`}
-                          fill='none' viewBox='0 0 24 24' stroke='currentColor' strokeWidth={2} aria-hidden='true'
-                        >
-                          <path strokeLinecap='round' strokeLinejoin='round' d='M9 5l7 7-7 7' />
-                        </svg>
-                        <svg className='h-4 w-4 shrink-0 text-brand-600' fill='none' viewBox='0 0 24 24' stroke='currentColor' strokeWidth={2} aria-hidden='true'>
-                          <ellipse cx='12' cy='6' rx='8' ry='3' />
-                          <path d='M4 6v12c0 1.66 3.58 3 8 3s8-1.34 8-3V6' />
-                        </svg>
-                        <span className='min-w-0 flex-1 truncate text-sm font-semibold text-ink-900'>
-                          {db.name}
+                  <ul className='divide-y divide-ink-200/70'>
+                    {collections.map((collection) => (
+                      <li key={collection.name} className='flex min-w-0 items-center gap-2 rounded-sm px-2 py-2'>
+                        <span className='grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-warn-50 text-warn-700'>
+                          <CollectionIcon className='h-4 w-4' aria-hidden='true' />
                         </span>
-                        <Badge tone='neutral'>{db.collections.length}</Badge>
-                      </button>
-
-                      {isOpen && (
-                        <ul className='ml-[1.6rem] space-y-0.5 border-l border-ink-200 pb-2 pl-3'>
-                          {db.collections.length === 0
-                            ? <li className='py-2 pl-3 text-xs text-ink-400'>No collections</li>
-                            : db.collections.map((collection) => (
-                              <li
-                                key={collection.id}
-                                className='animate-fadeIn flex items-center gap-2 rounded-md px-3 py-1.5 transition-colors hover:bg-ink-50'
-                              >
-                                <svg className='h-4 w-4 shrink-0 text-amber-500' fill='none' viewBox='0 0 24 24' stroke='currentColor' strokeWidth={2} aria-hidden='true'>
-                                  <path strokeLinecap='round' strokeLinejoin='round' d='M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z' />
-                                </svg>
-                                <span className='min-w-0 flex-1 truncate text-sm text-ink-700'>
-                                  {collection.name}
-                                </span>
-                              </li>
-                            ))}
-                        </ul>
-                      )}
-                    </li>
-                  )
-                })}
-              </ul>
+                        <span className='min-w-0 flex-1 truncate text-[13px] text-ink-800' title={collection.name}>{collection.name}</span>
+                        {collection.documentCount === null ? (
+                          <span className='shrink-0 text-[13px] text-ink-500' title='Document count unavailable'>
+                            <span aria-hidden='true'>—</span><span className='sr-only'>Document count unavailable</span>
+                          </span>
+                        ) : (
+                          <span className='shrink-0 text-[13px] tabular-nums text-ink-700'>
+                            {numberFormat.format(collection.documentCount)}<span className='sr-only'> documents</span>
+                          </span>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               )}
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
+    </li>
+  )
+}
+
+const DatabaseTreeView = ({ treeDB = [], loading = false }) => {
+  const headingId = useId()
+  const reducedMotion = useReducedMotion()
+  const [expanded, setExpanded] = useState(null)
+
+  const tree = useMemo(
+    () => Array.isArray(treeDB) ? treeDB.map(readDatabase).filter(Boolean) : [],
+    [treeDB]
+  )
+  const firstDatabase = tree[0]?.name
+
+  useEffect(() => {
+    if (firstDatabase) setExpanded((current) => current ?? new Set([firstDatabase]))
+  }, [firstDatabase])
+
+  const toggle = (name) => {
+    setExpanded((current) => {
+      const next = new Set(current ?? [firstDatabase])
+      if (next.has(name)) next.delete(name)
+      else next.add(name)
+      return next
+    })
+  }
+
+  return (
+    <Card className='min-w-0 overflow-hidden' aria-busy={loading}>
+      <header className='flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-ink-200 px-4 py-4 sm:px-5'>
+        <h2 id={headingId} className='text-base font-semibold text-ink-900'>Database structure</h2>
+        {loading ? (
+          <Skeleton className='h-4 w-20' />
+        ) : (
+          <span className='text-[13px] tabular-nums text-ink-500'>{countLabel(tree.length, 'database')}</span>
+        )}
+      </header>
+
+      {loading ? (
+        <div className='space-y-2.5 bg-ink-100 p-3 sm:p-4' role='status'>
+          <span className='sr-only'>Loading database structure</span>
+          {[0, 1, 2].map((row) => (
+            <div key={row} className='flex items-center gap-3 rounded-xl border border-ink-200 bg-white p-3 sm:gap-4 sm:px-4'>
+              <Skeleton className='h-10 w-10 shrink-0 rounded-xl' />
+              <div className='min-w-0 flex-1 space-y-2'>
+                <Skeleton className='h-4 w-32 max-w-full' />
+                <Skeleton className='h-3 w-44 max-w-full' />
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : tree.length === 0 ? (
+        <EmptyState
+          className='py-12'
+          icon={<DatabaseIcon className='h-6 w-6' aria-hidden='true' />}
+          title='No databases yet'
+          description='Databases and their collections will appear here.'
+        />
+      ) : (
+        <div role='region' aria-labelledby={headingId} tabIndex={0} className='max-h-[min(32rem,65vh)] overflow-y-auto bg-ink-100 focus-visible:outline-offset-[-3px]'>
+          <ul className='space-y-2.5 p-3 sm:p-4'>
+            {tree.map((database) => (
+              <DatabaseSection
+                key={database.name}
+                database={database}
+                isOpen={expanded?.has(database.name) ?? (database.name === firstDatabase)}
+                onToggle={() => toggle(database.name)}
+                reducedMotion={reducedMotion}
+              />
+            ))}
+          </ul>
+        </div>
+      )}
     </Card>
   )
 }
