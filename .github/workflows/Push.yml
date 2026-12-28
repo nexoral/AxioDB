@@ -54,7 +54,7 @@ jobs:
               - 'electron/**'
 
   auth_rbac_gate:
-    name: "Gate 1 — Auth (RBAC) Test Suite"
+    name: Auth and RBAC tests
     needs: [detect_changes]
     if: needs.detect_changes.outputs.run_test == 'true'
     runs-on: ubuntu-latest
@@ -89,7 +89,7 @@ jobs:
         run: npm run node-test auth
 
   tcp_auth_rbac_gate:
-    name: "Gate 2 — TCP Auth (AxioDBCloud RBAC) Test Suite"
+    name: TCP authentication tests
     needs: [detect_changes]
     if: needs.detect_changes.outputs.run_test == 'true'
     runs-on: ubuntu-latest
@@ -124,7 +124,7 @@ jobs:
         run: npm run node-test tcp-auth
 
   tcp_noauth_compat_gate:
-    name: "Gate 3 — TCP No-Auth Test Suite"
+    name: TCP no-auth tests
     needs: [detect_changes]
     if: needs.detect_changes.outputs.run_test == 'true'
     runs-on: ubuntu-latest
@@ -159,7 +159,7 @@ jobs:
         run: npm run node-test tcp-noauth
 
   http_api_gate:
-    name: "Gate 4 — HTTP API Test Suite"
+    name: HTTP API tests
     needs: [detect_changes]
     if: needs.detect_changes.outputs.run_test == 'true'
     runs-on: ubuntu-latest
@@ -194,7 +194,7 @@ jobs:
         run: npm run node-test http-api
 
   tcp_transaction_gate:
-    name: "Gate 5 — TCP Transaction Test Suite"
+    name: TCP transaction tests
     needs: [detect_changes]
     if: needs.detect_changes.outputs.run_test == 'true'
     runs-on: ubuntu-latest
@@ -229,7 +229,7 @@ jobs:
         run: npm run node-test tcp-transaction
 
   tcp_tls_gate:
-    name: "Gate 6 — TCP TLS Test Suite"
+    name: TCP TLS tests
     needs: [detect_changes]
     if: needs.detect_changes.outputs.run_test == 'true'
     runs-on: ubuntu-latest
@@ -264,7 +264,7 @@ jobs:
         run: npm run node-test tcp-tls
 
   mcp_functional_gate:
-    name: "Gate 7 — MCP Functional Test Suite"
+    name: MCP functional tests
     needs: [detect_changes]
     if: needs.detect_changes.outputs.run_test == 'true'
     runs-on: ubuntu-latest
@@ -299,8 +299,17 @@ jobs:
         run: npm run node-test mcp-functional
 
   node_matrix_test:
-    needs: [detect_changes, auth_rbac_gate, tcp_auth_rbac_gate, tcp_noauth_compat_gate, http_api_gate, tcp_transaction_gate, tcp_tls_gate, mcp_functional_gate]
-    if: needs.detect_changes.outputs.run_test == 'true'
+    needs: [auth_rbac_gate, tcp_auth_rbac_gate, tcp_noauth_compat_gate, http_api_gate, tcp_transaction_gate, tcp_tls_gate, mcp_functional_gate]
+    if: >-
+      always() &&
+      !cancelled() &&
+      needs.auth_rbac_gate.result == 'success' &&
+      needs.tcp_auth_rbac_gate.result == 'success' &&
+      needs.tcp_noauth_compat_gate.result == 'success' &&
+      needs.http_api_gate.result == 'success' &&
+      needs.tcp_transaction_gate.result == 'success' &&
+      needs.tcp_tls_gate.result == 'success' &&
+      needs.mcp_functional_gate.result == 'success'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -308,7 +317,7 @@ jobs:
       matrix:
         node-version: [latest, 26.x, 24.x, 22.x]
       fail-fast: false
-    name: "Gate 8 — Node Matrix Test (Node ${{ matrix.node-version }})"
+    name: "Node ${{ matrix.node-version }} tests"
     steps:
       - name: Checkout code
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -353,8 +362,17 @@ jobs:
         run: npm run benchmark
 
   bun_matrix_test:
-    needs: [detect_changes, auth_rbac_gate, tcp_auth_rbac_gate, tcp_noauth_compat_gate, http_api_gate, tcp_transaction_gate, tcp_tls_gate, mcp_functional_gate]
-    if: needs.detect_changes.outputs.run_test == 'true'
+    needs: [auth_rbac_gate, tcp_auth_rbac_gate, tcp_noauth_compat_gate, http_api_gate, tcp_transaction_gate, tcp_tls_gate, mcp_functional_gate]
+    if: >-
+      always() &&
+      !cancelled() &&
+      needs.auth_rbac_gate.result == 'success' &&
+      needs.tcp_auth_rbac_gate.result == 'success' &&
+      needs.tcp_noauth_compat_gate.result == 'success' &&
+      needs.http_api_gate.result == 'success' &&
+      needs.tcp_transaction_gate.result == 'success' &&
+      needs.tcp_tls_gate.result == 'success' &&
+      needs.mcp_functional_gate.result == 'success'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -362,7 +380,7 @@ jobs:
       matrix:
         bun-version: [latest, 1.4.4, 1.3.14]
       fail-fast: false
-    name: "Gate 8 — Bun Matrix Test (Bun ${{ matrix.bun-version }})"
+    name: "Bun ${{ matrix.bun-version }} tests"
     steps:
       - name: Checkout code
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -406,6 +424,7 @@ jobs:
         run: npm run bun-benchmark
 
   publish_to_npm:
+    name: Publish to npm
     needs: [detect_changes, node_matrix_test, bun_matrix_test]
     if: needs.detect_changes.outputs.run_npm_github == 'true'
     runs-on: ubuntu-latest
@@ -441,6 +460,7 @@ jobs:
         run: npm publish --access public
 
   publish_to_github:
+    name: Publish to GitHub Packages
     needs: [detect_changes, node_matrix_test, bun_matrix_test]
     if: needs.detect_changes.outputs.run_npm_github == 'true'
     runs-on: ubuntu-latest
@@ -476,6 +496,7 @@ jobs:
         run: npm publish --registry=https://npm.pkg.github.com --scope=@${{ secrets.GIT_USER_NAME }} --access public
 
   publish_to_dockerhub:
+    name: Publish to Docker Hub
     needs: [detect_changes, node_matrix_test, bun_matrix_test]
     if: needs.detect_changes.outputs.run_docker == 'true'
     runs-on: ubuntu-latest
@@ -521,7 +542,7 @@ jobs:
         run: docker push ${{ secrets.DOCKERHUB_USERNAME }}/axiodb:latest
 
   release_check:
-    name: Check CLI release version
+    name: Check whether a release is needed
     needs: [detect_changes]
     if: needs.detect_changes.outputs.run_release == 'true'
     runs-on: ubuntu-latest
@@ -543,7 +564,7 @@ jobs:
           echo "version=${VERSION}" >> $GITHUB_OUTPUT
           echo "CLI version: ${VERSION}"
 
-      - name: Check if release should be created
+      - name: Compare version with published releases
         id: check
         run: |
           TAG="axiodb-v${{ steps.version.outputs.version }}"
@@ -597,7 +618,7 @@ jobs:
 
 
   build_linux_release_assets:
-    name: Build Linux, macOS, and CLI release assets
+    name: Build Linux release assets
     needs: [release_check]
     if: needs.release_check.outputs.exists == 'false'
     runs-on: ubuntu-latest
@@ -676,7 +697,7 @@ jobs:
           if-no-files-found: error
 
   build_windows_release_assets:
-    name: Build Windows desktop installer
+    name: Build Windows installer
     needs: [release_check]
     if: needs.release_check.outputs.exists == 'false'
     runs-on: windows-latest
@@ -692,6 +713,16 @@ jobs:
           node-version: '22'
           cache: 'npm'
           cache-dependency-path: electron/package-lock.json
+
+      - name: Cache Electron build assets
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~\AppData\Local\electron\Cache
+            ~\AppData\Local\electron-builder\Cache
+          key: ${{ runner.os }}-electron-builder-${{ hashFiles('electron/package-lock.json') }}
+          restore-keys: |
+            ${{ runner.os }}-electron-builder-
 
       - name: Build Windows desktop installer
         working-directory: electron
@@ -715,7 +746,7 @@ jobs:
           if-no-files-found: error
 
   publish_release:
-    name: Publish combined GitHub release
+    name: Publish GitHub release
     needs: [release_check, build_linux_release_assets, build_windows_release_assets]
     if: needs.release_check.outputs.exists == 'false'
     runs-on: ubuntu-latest

@@ -5,12 +5,12 @@
     <link>https://axiodb.in/changelog</link>
     <description>Release notes and version history for AxioDB: Embedded Database for AI Agents (verified on Node.js, Bun &amp; Deno).</description>
     <language>en</language>
-    <lastBuildDate>Mon, 28 Dec 2026 19:38:46 GMT</lastBuildDate>
+    <lastBuildDate>Mon, 28 Dec 2026 20:00:41 GMT</lastBuildDate>
     <atom:link href="https://axiodb.in/feed.xml" rel="self" type="application/rss+xml" />
     <item>
-      <title>AxioDB v29.60.7 — Premium Electron redesign, live diagnostics, and package version resolution</title>
+      <title>AxioDB v29.60.8 — Premium Electron redesign, live diagnostics, and package version resolution</title>
       <link>https://axiodb.in/changelog</link>
-      <guid isPermaLink="false">axiodb-29.60.7</guid>
+      <guid isPermaLink="false">axiodb-29.60.8</guid>
       <pubDate>Mon, 28 Dec 2026 00:00:00 GMT</pubDate>
       <description>Electron Control Refresh: Redesigned the desktop interface with a polished light visual system, clearer navigation, refined window controls, and coordinated motion while preserving existing features | Dashboard Clarity: Improved database structure, collection metrics, runtime diagnostics, and import/export layouts; latency history now reflects the active connection session and updates from live health checks | Runtime Version Reporting: Unified HTTP /api/system and /api/info package metadata lookup, validating AxioDB package manifests and checking the installed package location used by the Go-launched Bun server</description>
     </item>
