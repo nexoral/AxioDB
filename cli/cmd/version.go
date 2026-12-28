@@ -6,7 +6,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-var cliVersion = "29.59.6"
+var cliVersion = "29.60.7"
 
 var versionCmd = &cobra.Command{
 	Use:   "version",
