@@ -26,9 +26,6 @@ try {
 if (-not $termWidth -or $termWidth -lt 80) { $termWidth = 80 }
 if ($termWidth -gt 130) { $termWidth = 130 }
 
-$wLeft = [math]::Floor(($termWidth - 7) / 2)
-$wRight = $termWidth - 7 - $wLeft
-
 $SPINNER_FRAMES = @("⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏")
 
 function Make-Bar([int]$len) {
@@ -36,40 +33,26 @@ function Make-Bar([int]$len) {
     return [string]::new([char]0x2500, $len)
 }
 
-function Pad-Cell([string]$text, [int]$targetWidth) {
-    $len = $text.Length
-    $pad = $targetWidth - $len
-    if ($pad -lt 0) { $pad = 0 }
-    return $text + (" " * $pad)
+function Print-PanelTop([string]$title, [string]$context) {
+    Write-Host ""
+    Write-Host "  $title" -ForegroundColor Cyan
+    Write-Host ("  " + (Make-Bar ($termWidth - 2))) -ForegroundColor DarkGray
 }
 
-function Print-PanelTop([string]$tl, [string]$tr) {
-    $remL = $wLeft - $tl.Length - 1
-    $remR = $wRight - $tr.Length - 1
-    Write-Host "  " -NoNewline
-    Write-Host "╭─ " -NoNewline -ForegroundColor Cyan
-    Write-Host "$tl " -NoNewline -ForegroundColor White
-    Write-Host (Make-Bar $remL) -NoNewline -ForegroundColor Cyan
-    Write-Host "┬─ " -NoNewline -ForegroundColor Cyan
-    Write-Host "$tr " -NoNewline -ForegroundColor White
-    Write-Host (Make-Bar $remR) -NoNewline -ForegroundColor Cyan
-    Write-Host "╮" -ForegroundColor Cyan
-}
-
-function Print-PanelRow([string]$l, [string]$r) {
-    $pl = Pad-Cell $l $wLeft
-    $pr = Pad-Cell $r $wRight
-    Write-Host "  " -NoNewline
-    Write-Host "│ " -NoNewline -ForegroundColor Cyan
-    Write-Host "$pl " -NoNewline -ForegroundColor White
-    Write-Host "│ " -NoNewline -ForegroundColor Cyan
-    Write-Host "$pr " -NoNewline -ForegroundColor DarkGray
-    Write-Host "│" -ForegroundColor Cyan
+function Print-PanelRow([string]$message, [string]$detail) {
+    if ($message.StartsWith("✔")) {
+        Write-Host "  ✓$($message.Substring(1))" -ForegroundColor Green
+    } elseif ($message.StartsWith("✖")) {
+        Write-Host "  ✕$($message.Substring(1))" -ForegroundColor Red
+    } elseif ($message.StartsWith("!")) {
+        Write-Host "  !$($message.Substring(1))" -ForegroundColor Yellow
+    } else {
+        Write-Host "  $message" -ForegroundColor White
+    }
 }
 
 function Print-PanelBottom {
-    Write-Host "  " -NoNewline
-    Write-Host ("╰" + (Make-Bar ($wLeft + 2)) + "┴" + (Make-Bar ($wRight + 2)) + "╯") -ForegroundColor Cyan
+    Write-Host ("  " + (Make-Bar ($termWidth - 2))) -ForegroundColor DarkGray
 }
 
 function Invoke-SpinnerAnimation([string]$msg, [scriptblock]$action) {
@@ -111,7 +94,7 @@ try {
 
 Write-Host ""
 Write-Host "  ✦ AxioDB " -NoNewline -ForegroundColor Cyan
-Write-Host "— Embedded Database for AI Agents" -ForegroundColor DarkGray
+Write-Host "— Embedded database" -ForegroundColor DarkGray
 Write-Host ("  " + (Make-Bar ($termWidth - 2))) -ForegroundColor Cyan
 Write-Host "  ● " -NoNewline -ForegroundColor DarkGray
 Write-Host "System:  " -NoNewline -ForegroundColor Gray
@@ -122,6 +105,7 @@ Write-Host "v$VERSION   " -NoNewline -ForegroundColor Cyan
 Write-Host "● " -NoNewline -ForegroundColor DarkGray
 Write-Host "Engine:  " -NoNewline -ForegroundColor Gray
 Write-Host "Zero Native Deps" -ForegroundColor White
+Write-Host "  CLI destination: $CLI_INSTALL_DIR   Steps: Download  →  Verify  →  Install" -ForegroundColor DarkGray
 Write-Host ""
 
 if ($env:CHOICE) {
@@ -130,10 +114,9 @@ if ($env:CHOICE) {
     $CHOICE = $env:CHOICE
 } else {
     Print-PanelTop "Target Selection" "Suggestions & AI Highlights"
-    Print-PanelRow "[1] CLI only   - Command-line tool (~5MB)" "> Interactive REPL: axiodb connect"
-    Print-PanelRow "[2] GUI only   - Desktop control app (~80MB)" "> AI Context Server: axiodb serve mcp"
+    Print-PanelRow "[1] CLI only   - Command-line tools" "> Interactive REPL: axiodb connect"
+    Print-PanelRow "[2] Desktop only - AxioDB Control" ">"
     Print-PanelRow "[3] Full Suite - CLI + GUI complete suite" "> Dual-Write Cache & Zero Native Deps"
-    Print-PanelRow "" "> Ports: HTTP 27018 | TCP 27019 | MCP 27020"
     Print-PanelBottom
     Write-Host ""
 
@@ -343,9 +326,9 @@ switch ($CHOICE) {
 }
 
 Write-Host ""
-Print-PanelTop "✦ AxioDB is Ready!" "Quick Start & AI Shortcuts"
+Print-PanelTop "✦ Installation complete" "Quick start"
 Print-PanelRow "$ axiodb --help      Explore CLI commands" "> TCP Server:    axiodb://127.0.0.1:27019"
 Print-PanelRow "$ axiodb connect     Interactive REPL"     "> Desktop GUI:   AxioDB Control"
-Print-PanelRow "$ axiodb serve mcp   AI Agent context"     "> Documentation: https://axiodb.in"
+Print-PanelRow "$ axiodb serve mcp   Start the MCP service" "> Documentation: https://axiodb.in"
 Print-PanelBottom
 Write-Host ""
