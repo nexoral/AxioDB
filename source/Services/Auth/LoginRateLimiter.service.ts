@@ -31,6 +31,7 @@ export interface AttemptRecord {
 export class LoginRateLimiter {
   private static instance: LoginRateLimiter;
   private readonly attempts: Map<string, AttemptRecord> = new Map();
+  private readonly inFlight: Map<string, number> = new Map();
   private sweepIntervalHandle: NodeJS.Timeout | undefined;
 
   public static getInstance(): LoginRateLimiter {
@@ -86,9 +87,40 @@ export class LoginRateLimiter {
     this.attempts.delete(key);
   }
 
+  /** Reserves an in-flight attempt slot unless cooldown or window limit is reached. */
+  public tryAcquireAttempt(ip: string, username?: string): boolean {
+    if (this.getCooldownRemaining(ip, username) > 0) {
+      return false;
+    }
+    const key = this.makeKey(ip, username);
+    const now = Date.now();
+    const record = this.attempts.get(key);
+    const recentFailures = record
+      ? record.failureTimestamps.filter((t) => now - t <= LOGIN_RATE_LIMIT_WINDOW_MS).length
+      : 0;
+    const active = this.inFlight.get(key) ?? 0;
+    if (recentFailures + active >= LOGIN_RATE_LIMIT_MAX_ATTEMPTS) {
+      return false;
+    }
+    this.inFlight.set(key, active + 1);
+    return true;
+  }
+
+  /** Releases a previously reserved in-flight attempt slot. */
+  public releaseAttempt(ip: string, username?: string): void {
+    const key = this.makeKey(ip, username);
+    const active = (this.inFlight.get(key) ?? 0) - 1;
+    if (active <= 0) {
+      this.inFlight.delete(key);
+    } else {
+      this.inFlight.set(key, active);
+    }
+  }
+
   /** Clears every tracked IP's failure counter and any active lockouts. */
   public clearAll(): void {
     this.attempts.clear();
+    this.inFlight.clear();
   }
 
   public startCleanupSweep(): void {

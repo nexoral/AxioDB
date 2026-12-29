@@ -137,7 +137,7 @@ export class CommandHandler {
 
         case CommandType.CHANGE_PASSWORD: {
           const authUser = this.connectionManager.getAuthUser(context.connectionId);
-          return await this.authHandler.handleChangePassword(id, params, authUser);
+          return await this.authHandler.handleChangePassword(id, params, context.remoteIp, authUser);
         }
 
         case CommandType.DELETE_USER: {

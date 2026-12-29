@@ -3,6 +3,8 @@ import { StatusCode, ErrorMessage, SuccessMessage } from '../../config/keys';
 import { ConnectionManager } from '../../connection/ConnectionManager';
 import AuthService from '../../../Services/Auth/AuthService.service';
 import LoginRateLimiter from '../../../Services/Auth/LoginRateLimiter.service';
+import SessionStore from '../../../Services/Auth/SessionStore.service';
+import AuthEvents from '../../../Services/Auth/AuthEvents.service';
 import { AuthenticatedUser } from '../../../config/Interfaces/Auth/auth.interface';
 import { PERMISSION_CATALOGUE } from '../../../config/Keys/Permissions';
 import PermissionChecker from '../../../Services/Auth/PermissionChecker.helper';
@@ -74,9 +76,9 @@ export default class AuthHandler {
     };
 
     // Correct credentials, but this account still needs its forced first/reset
-    // password change - which can only be completed via the HTTP API / Desktop GUI today
-    // (no TCP change-password command exists). Reject rather than silently allow, so a
-    // never-rotated default admin/admin can't be used over TCP indefinitely.
+    // password change via TCP CHANGE_PASSWORD, the HTTP API, or the Desktop GUI.
+    // Reject login rather than silently allow, so a never-rotated default admin/admin
+    // can't be used over TCP indefinitely.
     if (authUser.mustChangePassword) {
       return {
         id: requestId,
@@ -174,19 +176,55 @@ export default class AuthHandler {
   /**
    * Handle CHANGE_PASSWORD command
    */
-  async handleChangePassword(requestId: string, params: Params, authUser?: AuthenticatedUser): Promise<TCPResponse> {
-    const { currentPassword, newPassword } = params as { currentPassword: string; newPassword: string };
-    const username = (params as { username?: string }).username || authUser?.username;
-    if (!username) {
+  async handleChangePassword(
+    requestId: string,
+    params: Params,
+    remoteIp: string,
+    authUser?: AuthenticatedUser,
+  ): Promise<TCPResponse> {
+    const { currentPassword, newPassword, username: requestedUsername } = params as {
+      currentPassword: string;
+      newPassword: string;
+      username?: string;
+    };
+    if (authUser && requestedUsername && requestedUsername !== authUser.username) {
+      return {
+        id: requestId,
+        statusCode: StatusCode.FORBIDDEN,
+        message: ErrorMessage.INSUFFICIENT_PERMISSIONS,
+        error: ErrorMessage.INSUFFICIENT_PERMISSIONS,
+      };
+    }
+    const username = authUser ? authUser.username : requestedUsername;
+    if (!username || typeof username !== 'string' || username.trim() === '') {
       return { id: requestId, statusCode: StatusCode.BAD_REQUEST, message: 'Username is required', error: 'Username is required' };
+    }
+    if (!currentPassword || typeof currentPassword !== 'string') {
+      return { id: requestId, statusCode: StatusCode.BAD_REQUEST, message: 'Current password is required', error: 'Current password is required' };
     }
     if (!newPassword || typeof newPassword !== 'string' || newPassword.length < 8) {
       return { id: requestId, statusCode: StatusCode.BAD_REQUEST, message: 'Password must be at least 8 characters', error: 'Password must be at least 8 characters' };
     }
-    const result = await this.authService.changeOwnPassword(username, currentPassword, newPassword);
+
+    const result = await this.authService.changeOwnPassword(
+      username,
+      currentPassword,
+      newPassword,
+      remoteIp,
+    );
     if (!result.success) {
+      if (result.rateLimited) {
+        return {
+          id: requestId,
+          statusCode: StatusCode.TOO_MANY_REQUESTS,
+          message: result.message,
+          error: ErrorMessage.TOO_MANY_LOGIN_ATTEMPTS,
+        };
+      }
       return { id: requestId, statusCode: StatusCode.BAD_REQUEST, message: result.message, error: result.message };
     }
+    SessionStore.revokeSessionsForUser(username);
+    AuthEvents.emit('user-revoked', username);
     return { id: requestId, statusCode: StatusCode.OK, message: result.message };
   }
 

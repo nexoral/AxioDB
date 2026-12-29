@@ -12,6 +12,17 @@ export interface ChangelogEntry {
  */
 export const changelog: ChangelogEntry[] = [
   {
+    version: "30.64.5",
+    date: "2026-12-29",
+    title: "RBAC and authentication hardening across HTTP, TCP, and MCP surfaces",
+    changes: [
+      "TCP FIND_BY_IDS RBAC & Fail-Closed Default (#530, PR #538): Mapped CommandType.FIND_BY_IDS to PERMISSIONS.DOCUMENT_VIEW in TCP_COMMAND_PERMISSIONS and changed CommandHandler to fail closed (403 Forbidden) when an authenticated command has no permission mapping, closing an authorization bypass where any logged-in user could read documents by ID; added TCP RBAC and missing-entry unit tests",
+      "HTTP Change-Password Rate Limiting (#536, PR #540): Added a typed invalidCurrentPassword flag to AuthService.changeOwnPassword() and enforced LoginRateLimiter (429 Too Many Requests during cooldown, blocking even the correct password, and counter reset on success) on PATCH /api/auth/change-password; updated Document/src/data/serverApi.ts and regenerated OpenAPI/feed artifacts with lockout and counter-reset tests",
+      "TCP CHANGE_PASSWORD Hardening (#529, PR #541): Bound authenticated TCP CHANGE_PASSWORD requests to authUser.username (returning 403 on cross-user attempts), required non-empty string currentPassword, enforced bare-IP (remoteIp) LoginRateLimiter checks with new concurrent-safe in-flight slot tracking (tryAcquireAttempt / releaseAttempt), revoked existing HTTP sessions and TCP connections on success, updated SECURITY.md and Auth.handler.ts comments, and added cross-connection, reset, revocation, and concurrent-burst tests",
+      "MCP axiodb_change_own_password Hardening (#532, PR #542): Exported shared MIN_PASSWORD_LENGTH = 8 from Permissions.ts (reused by HTTP Auth.controller.ts and MCP), enforced strict string and minimum-length validation, added concurrent-safe LoginRateLimiter protection, always revoked all user sessions and emitted user-revoked on successful password changes, re-checked the initiating session after await to avoid resurrecting demoted/revoked roles, issued a fresh sessionId, and added comprehensive MCP security and mid-flight revocation race tests",
+    ],
+  },
+  {
     version: "30.63.4",
     date: "2026-12-29",
     title: "Unified TypeScript test suite, Test/ flattening, and benchmark/Email/Document TypeScript migration",

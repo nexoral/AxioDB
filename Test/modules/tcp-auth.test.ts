@@ -615,13 +615,24 @@ class TcpAuthTests extends TestRunner {
         });
         assert.equal(updateRoleRes.statusCode, 200);
 
-        // 3. Change own password
-        const changePwdRes = await client.send(CommandType.CHANGE_PASSWORD, {
+        // 3. Cross-user CHANGE_PASSWORD from an authenticated connection is rejected
+        const crossUserRes = await client.send(CommandType.CHANGE_PASSWORD, {
+          username: 'tcp_test_user',
+          currentPassword: 'Password123!',
+          newPassword: 'ChangedPassword123!',
+        });
+        assert.equal(crossUserRes.statusCode, 403);
+
+        // Forced first-login password change succeeds on an unauthenticated connection
+        const recoveryClient = new RawTcpClient();
+        await recoveryClient.connect();
+        const changePwdRes = await recoveryClient.send(CommandType.CHANGE_PASSWORD, {
           username: 'tcp_test_user',
           currentPassword: 'Password123!',
           newPassword: 'ChangedPassword123!',
         });
         assert.equal(changePwdRes.statusCode, 200);
+        recoveryClient.close();
 
         // 4. Reset password
         const resetRes = await client.send(CommandType.RESET_USER_PASSWORD, {
@@ -637,6 +648,121 @@ class TcpAuthTests extends TestRunner {
         assert.equal(deleteRes.statusCode, 200);
 
         client.close();
+      });
+
+      await this.test('CHANGE_PASSWORD rate-limits by bare IP, resets on success, and revokes existing TCP connections', async () => {
+        const superClient = await this.authenticatedClient('tcpsuperadmin', 'TcpSuperPass1');
+        try {
+          const createRes = await superClient.send(CommandType.CREATE_USER, {
+            username: 'tcp_cp_user',
+            password: 'TempPassword1!',
+            role: 'View',
+          });
+          assert.equal(createRes.statusCode, 201);
+
+          // 1. Rate-limit applies across fresh TCP connections (keyed by bare remoteIp, not remoteAddress:port)
+          let lastRes: TcpResponseMessage | undefined;
+          for (let i = 0; i < 8; i++) {
+            const c = new RawTcpClient();
+            await c.connect();
+            lastRes = await c.send(CommandType.CHANGE_PASSWORD, {
+              username: 'tcp_cp_user',
+              currentPassword: `wrong-${i}`,
+              newPassword: 'NewPassword1!',
+            });
+            c.close();
+          }
+          assert.equal(lastRes?.statusCode, 429);
+
+          // Cooldown blocks even the correct current password
+          const blockedClient = new RawTcpClient();
+          await blockedClient.connect();
+          const blockedRes = await blockedClient.send(CommandType.CHANGE_PASSWORD, {
+            username: 'tcp_cp_user',
+            currentPassword: 'TempPassword1!',
+            newPassword: 'NewPassword1!',
+          });
+          assert.equal(blockedRes.statusCode, 429);
+          blockedClient.close();
+
+          CoreDBMS.LoginRateLimiter.clearAll();
+
+          // 2. Complete forced change, log in, then verify 4 failures -> success resets counter
+          const initChange = await authService.changeOwnPassword('tcp_cp_user', 'TempPassword1!', 'CpPassword1!');
+          assert.equal(initChange.success, true);
+
+          const otherClient = await this.authenticatedClient('tcp_cp_user', 'CpPassword1!');
+          const userClient = await this.authenticatedClient('tcp_cp_user', 'CpPassword1!');
+
+          for (let i = 0; i < 4; i++) {
+            const failRes = await userClient.send(CommandType.CHANGE_PASSWORD, {
+              currentPassword: `wrong-reset-${i}`,
+              newPassword: 'CpPassword2!',
+            });
+            assert.equal(failRes.statusCode, 400);
+          }
+
+          const okRes = await userClient.send(CommandType.CHANGE_PASSWORD, {
+            currentPassword: 'CpPassword1!',
+            newPassword: 'CpPassword2!',
+          });
+          assert.equal(okRes.statusCode, 200);
+
+          // 3. Existing authenticated TCP connections are revoked after password change
+          const revokedRes = await otherClient.send(CommandType.DB_EXISTS, { dbName: 'RbacDB' });
+          assert.equal(revokedRes.statusCode, 401);
+          otherClient.close();
+          userClient.close();
+
+          // 4. Two fresh wrong attempts both return 400 (proves recordSuccess reset the counter)
+          const reAuthClient = await this.authenticatedClient('tcp_cp_user', 'CpPassword2!');
+          for (let i = 0; i < 2; i++) {
+            const afterResetRes = await reAuthClient.send(CommandType.CHANGE_PASSWORD, {
+              currentPassword: `wrong-after-${i}`,
+              newPassword: 'CpPassword3!',
+            });
+            assert.equal(afterResetRes.statusCode, 400);
+          }
+          reAuthClient.close();
+        } finally {
+          CoreDBMS.LoginRateLimiter.clearAll();
+          await superClient.send(CommandType.DELETE_USER, { username: 'tcp_cp_user' });
+          superClient.close();
+        }
+      });
+
+      await this.test('Concurrent CHANGE_PASSWORD guesses cannot exceed the rate-limit threshold', async () => {
+        const superClient = await this.authenticatedClient('tcpsuperadmin', 'TcpSuperPass1');
+        try {
+          const createRes = await superClient.send(CommandType.CREATE_USER, {
+            username: 'tcp_cp_burst',
+            password: 'BurstPassword1!',
+            role: 'View',
+          });
+          assert.equal(createRes.statusCode, 201);
+
+          const burstClient = new RawTcpClient();
+          await burstClient.connect();
+          const responses = await Promise.all(
+            Array.from({ length: 10 }, (_, i) =>
+              burstClient.send(CommandType.CHANGE_PASSWORD, {
+                username: 'tcp_cp_burst',
+                currentPassword: `wrong-burst-${i}`,
+                newPassword: 'NewBurstPassword1!',
+              }),
+            ),
+          );
+          burstClient.close();
+
+          const checkedCount = responses.filter((r) => r.statusCode === 400).length;
+          const rateLimitedCount = responses.filter((r) => r.statusCode === 429).length;
+          assert.equal(checkedCount, 5, 'At most 5 concurrent guesses should be verified');
+          assert.equal(rateLimitedCount, 5, 'Remaining concurrent guesses should be rejected with 429');
+        } finally {
+          CoreDBMS.LoginRateLimiter.clearAll();
+          await superClient.send(CommandType.DELETE_USER, { username: 'tcp_cp_burst' });
+          superClient.close();
+        }
       });
 
       await this.test('LIST_PERMISSIONS, CREATE_ROLE, LIST_ROLES and DELETE_ROLE lifecycle', async () => {

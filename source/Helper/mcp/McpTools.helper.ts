@@ -5,7 +5,8 @@ import SessionStore from "../../Services/Auth/SessionStore.service";
 import { SessionRecord } from "../../config/Interfaces/Auth/auth.interface";
 import PermissionChecker from "../../Services/Auth/PermissionChecker.helper";
 import LoginRateLimiter from "../../Services/Auth/LoginRateLimiter.service";
-import { PERMISSIONS, isReservedDatabaseName } from "../../config/Keys/Permissions";
+import AuthEvents from "../../Services/Auth/AuthEvents.service";
+import { MIN_PASSWORD_LENGTH, PERMISSIONS, isReservedDatabaseName } from "../../config/Keys/Permissions";
 import DatabaseController from "../../server/controller/Database/Databse.controller";
 import CollectionController from "../../server/controller/Collections/Collection.controller";
 import CRUDController from "../../server/controller/Operation/CRUD.controller";
@@ -275,19 +276,53 @@ export function buildMcpTools(
     },
     "auth:change-password",
     async (args, session) => {
+      if (typeof args.oldPassword !== "string" || args.oldPassword.length === 0) {
+        return { statusCode: 400, success: false, message: "Current password is required" };
+      }
+      if (typeof args.newPassword !== "string" || args.newPassword.length < MIN_PASSWORD_LENGTH) {
+        return {
+          statusCode: 400,
+          success: false,
+          message: `New password must be at least ${MIN_PASSWORD_LENGTH} characters`,
+        };
+      }
+
+      const clientIp = typeof args._clientIp === "string" ? args._clientIp : "127.0.0.1";
       const res = await authService.changeOwnPassword(
         session!.username,
-        String(args.oldPassword),
-        String(args.newPassword),
+        args.oldPassword,
+        args.newPassword,
+        clientIp,
       );
-      if (res.success) {
-        session!.mustChangePassword = false;
-        SessionStore.updateSessionMustChangePassword(session!.sid, false);
+      if (!res.success) {
+        return {
+          statusCode: res.rateLimited ? 429 : 400,
+          success: false,
+          message: res.message,
+        };
       }
+      const currentSession = SessionStore.getSession(session!.sid);
+      SessionStore.revokeSessionsForUser(session!.username);
+      AuthEvents.emit("user-revoked", session!.username);
+      if (!currentSession) {
+        return {
+          statusCode: 401,
+          success: false,
+          message: "Session was revoked. Please log in again.",
+        };
+      }
+      const newSession = SessionStore.createSession(currentSession.username, currentSession.role, false);
+
       return {
-        statusCode: res.success ? 200 : 400,
-        success: res.success,
+        statusCode: 200,
+        success: true,
         message: res.message,
+        data: {
+          sessionId: newSession.sid,
+          username: newSession.username,
+          role: newSession.role,
+          mustChangePassword: false,
+        },
       };
     },
   );

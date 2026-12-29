@@ -3,6 +3,7 @@ import ConfigDatabase from "./ConfigDatabase.service";
 import PermissionChecker from "./PermissionChecker.helper";
 import SessionStore from "./SessionStore.service";
 import AuthEvents from "./AuthEvents.service";
+import LoginRateLimiter from "./LoginRateLimiter.service";
 import {
   UserDocument,
   RoleDocument,
@@ -124,26 +125,66 @@ export default class AuthService {
     username: string,
     currentPassword: string,
     newPassword: string,
-  ): Promise<{ success: boolean; message: string }> {
-    const user = await this.findUserByUsername(username);
-    if (!user) {
-      return { success: false, message: "User not found" };
+    rateLimitIp?: string,
+  ): Promise<{
+    success: boolean;
+    message: string;
+    invalidCurrentPassword?: boolean;
+    rateLimited?: boolean;
+  }> {
+    if (rateLimitIp !== undefined) {
+      const cooldownRemaining = LoginRateLimiter.getCooldownRemaining(rateLimitIp, username);
+      if (cooldownRemaining > 0) {
+        return {
+          success: false,
+          message: `Too many failed attempts. Try again in ${Math.ceil(cooldownRemaining / 1000)}s.`,
+          rateLimited: true,
+        };
+      }
+      if (!LoginRateLimiter.tryAcquireAttempt(rateLimitIp, username)) {
+        return {
+          success: false,
+          message: "Too many failed attempts. Please try again later.",
+          rateLimited: true,
+        };
+      }
     }
 
-    const currentPasswordMatches = await PasswordHasher.verifyPassword(
-      currentPassword,
-      user.passwordHash,
-    );
-    if (!currentPasswordMatches) {
-      return { success: false, message: "Current password is incorrect" };
+    try {
+      const user = await this.findUserByUsername(username);
+      if (!user) {
+        return { success: false, message: "User not found" };
+      }
+
+      const currentPasswordMatches = await PasswordHasher.verifyPassword(
+        currentPassword,
+        user.passwordHash,
+      );
+      if (!currentPasswordMatches) {
+        if (rateLimitIp !== undefined) {
+          LoginRateLimiter.recordFailure(rateLimitIp, username);
+        }
+        return {
+          success: false,
+          message: "Current password is incorrect",
+          invalidCurrentPassword: true,
+        };
+      }
+
+      const passwordHash = await PasswordHasher.hashPassword(newPassword);
+      await ConfigDatabase.getUsersCollection()
+        .update({ username })
+        .UpdateOne({ passwordHash, mustChangePassword: false });
+
+      if (rateLimitIp !== undefined) {
+        LoginRateLimiter.recordSuccess(rateLimitIp, username);
+      }
+      return { success: true, message: "Password changed successfully" };
+    } finally {
+      if (rateLimitIp !== undefined) {
+        LoginRateLimiter.releaseAttempt(rateLimitIp, username);
+      }
     }
-
-    const passwordHash = await PasswordHasher.hashPassword(newPassword);
-    await ConfigDatabase.getUsersCollection()
-      .update({ username })
-      .UpdateOne({ passwordHash, mustChangePassword: false });
-
-    return { success: true, message: "Password changed successfully" };
   }
 
   public async resetUserPassword(

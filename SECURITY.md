@@ -160,9 +160,7 @@ role-based access control system:
 - ✅ A seeded `admin` account is forced to change its password (`mustChangePassword`) before
   any protected HTTP API route or authenticated TCP command will work — unless the server was started
   with `AdminPassword` (`AXIODB_ADMIN_PASSWORD` in Docker), which seeds the account ready to use
-- ⚠️ The forced change can only be completed through the HTTP API (or Desktop GUI connected via HTTP), so a server with TCP
-  authentication and no HTTP surface has no recovery path without `AdminPassword`. The CLI (`axiodb serve tcp-auth`) and the
-  Docker image both refuse to start in that state rather than come up with a port nobody can log into
+- ⚠️ The forced change can be completed via the HTTP API, Desktop GUI, or TCP `CHANGE_PASSWORD` command (which is allowed before login for first-login/reset recovery, rate-limited per IP and username, and revokes existing sessions/connections on success). Authenticated TCP callers can only change their own password.
 - ✅ TCP authentication is enabled by default whenever TCP is turned on (`TCPAuth: true` defaults to true when `TCP: true`)
 - ⚠️ Do not expose the HTTP API or TCP port to public networks without TLS encryption (`TLS: true` with certificates or reverse proxy TLS termination)
 - ✅ Safe for Electron apps and local development (binds to localhost by default)
