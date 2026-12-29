@@ -12,7 +12,7 @@ export interface ChangelogEntry {
  */
 export const changelog: ChangelogEntry[] = [
   {
-    version: "30.63.3",
+    version: "30.63.4",
     date: "2026-12-29",
     title: "Unified TypeScript test suite, Test/ flattening, and benchmark/Email/Document TypeScript migration",
     changes: [
