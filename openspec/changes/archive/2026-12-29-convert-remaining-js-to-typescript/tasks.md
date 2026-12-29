@@ -21,7 +21,7 @@
 
 - [x] 4.1 Verify zero `.js`/`.mjs` files remain in `benchmark/` and `Email/`, only `tailwind.config.js` and `postcss.config.js` remain in `Document/`, and zero `any` types were introduced across converted files.
 - [x] 4.2 Run `npm run build`, `npm run build:benchmark`, `npx tsc -p Email/tsconfig.json --noEmit`, and `cd Document && npm run build` (ask before running benchmark runtime smoke check or Wrangler deploy).
-- [ ] 4.3 Run `github-linguist` (or ask user to run it after commit) to confirm tracked JS drops to `~0.28%` (~8.2 KB).
+- [x] 4.3 Run `github-linguist` (or ask user to run it after commit) to confirm tracked JS drops to `~0.28%` (~8.2 KB).
 
 ## Workflow follow-up
 
