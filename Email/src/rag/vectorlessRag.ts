@@ -1,6 +1,18 @@
-import { STOP_WORDS } from '../config/constants.js';
+import { STOP_WORDS } from '../config/constants.ts';
 
-export function tokenize(text) {
+export interface MarkdownChunk {
+  title: string;
+  content: string;
+  titleTokens: Set<string>;
+  contentTokens: Set<string>;
+}
+
+interface ScoredChunk {
+  chunk: MarkdownChunk;
+  score: number;
+}
+
+export function tokenize(text: string): string[] {
   if (!text || typeof text !== 'string') return [];
   return text
     .toLowerCase()
@@ -9,12 +21,12 @@ export function tokenize(text) {
     .filter((word) => word.length >= 3 && !STOP_WORDS.has(word));
 }
 
-export function parseMarkdownChunks(markdown) {
+export function parseMarkdownChunks(markdown: string): MarkdownChunk[] {
   if (!markdown) return [];
   const lines = markdown.split('\n');
-  const chunks = [];
+  const chunks: MarkdownChunk[] = [];
   let currentTitle = 'General Overview';
-  let currentLines = [];
+  let currentLines: string[] = [];
 
   for (const line of lines) {
     if (/^#{1,3}\s+(.+)/.test(line)) {
@@ -51,7 +63,12 @@ export function parseMarkdownChunks(markdown) {
   return chunks;
 }
 
-export function searchVectorlessRAG(markdown, query, maxSections = 4, maxChars = 3500) {
+export function searchVectorlessRAG(
+  markdown: string,
+  query: string,
+  maxSections = 4,
+  maxChars = 3500
+): string {
   const chunks = parseMarkdownChunks(markdown);
   if (chunks.length === 0) return '';
 
@@ -60,7 +77,7 @@ export function searchVectorlessRAG(markdown, query, maxSections = 4, maxChars =
     return chunks.slice(0, 1).map((c) => `### ${c.title}\n${c.content}`).join('\n\n');
   }
 
-  const scored = chunks.map((chunk) => {
+  const scored: ScoredChunk[] = chunks.map((chunk) => {
     let score = 0;
     const titleLower = chunk.title.toLowerCase();
     for (const token of queryTokens) {
@@ -84,7 +101,7 @@ export function searchVectorlessRAG(markdown, query, maxSections = 4, maxChars =
   }
 
   // Dynamic Budgeting: accumulate chunks up to maxChars and maxSections, filtering weak matches
-  const selected = [];
+  const selected: MarkdownChunk[] = [];
   let currentChars = 0;
   const topScore = candidates[0].score;
 

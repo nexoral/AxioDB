@@ -1,5 +1,14 @@
-export function parseVerdict(raw) {
-  if (raw && typeof raw === 'object') return raw;
+export interface WriterVerdict {
+  action?: string;
+  reason?: string;
+  urgency?: string;
+  subject?: string;
+  text?: string;
+  html?: string | null;
+}
+
+export function parseVerdict(raw: unknown): WriterVerdict | null {
+  if (raw && typeof raw === 'object') return raw as WriterVerdict;
   if (typeof raw !== 'string') return null;
 
   let text = raw.trim();
@@ -12,7 +21,7 @@ export function parseVerdict(raw) {
 
   // Attempt 1: Direct JSON.parse
   try {
-    return JSON.parse(text);
+    return JSON.parse(text) as WriterVerdict;
   } catch {}
 
   // Attempt 2: Sanitize raw control characters (\n, \r, \t) inside string literals
@@ -23,7 +32,7 @@ export function parseVerdict(raw) {
       if (match.includes('\t')) return '\\t';
       return '';
     });
-    return JSON.parse(cleaned);
+    return JSON.parse(cleaned) as WriterVerdict;
   } catch {}
 
   // Attempt 3: Robust key-value extraction using regex (handles unescaped internal quotes)
@@ -38,7 +47,7 @@ export function parseVerdict(raw) {
       bodyText = textMatch[1].replace(/\\n/g, '\n').replace(/\\"/g, '"');
     }
 
-    let bodyHtml = null;
+    let bodyHtml: string | null = null;
     const htmlMatch = text.match(/"html"\s*:\s*"([\s\S]*?)(?="\s*,\s*"(?:text|action|reason|urgency)"|"\s*})/i);
     if (htmlMatch) {
       bodyHtml = htmlMatch[1].replace(/\\n/g, '\n').replace(/\\"/g, '"');

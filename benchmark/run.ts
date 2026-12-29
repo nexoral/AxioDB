@@ -1,10 +1,12 @@
-'use strict';
+import * as fs from 'fs';
+import * as path from 'path';
+import * as os from 'os';
+import { execSync } from 'child_process';
+import type { AxioDB as AxioDBClass } from '../lib/config/DB.js';
+import type { SuccessInterface, ErrorInterface } from '../lib/config/Interfaces/Helper/response.helper.interface.js';
+import type { VectorMetric } from '../lib/config/Interfaces/shared.types.js';
 
-const fs = require('fs');
-const path = require('path');
-const os = require('os');
-const { execSync } = require('child_process');
-const DEFAULT_BENCHMARK_DIR = path.resolve(__dirname, './Benchmark_TempData');
+const DEFAULT_BENCHMARK_DIR = path.resolve(process.cwd(), 'benchmark/Benchmark_TempData');
 let activeBenchmarkDir = DEFAULT_BENCHMARK_DIR;
 
 // Auto-build if lib is missing
@@ -17,7 +19,85 @@ if (!fs.existsSync(libEntry)) {
   });
 }
 
-const { AxioDB } = require('../lib/config/DB.js');
+const { AxioDB } = require('../lib/config/DB.js') as { AxioDB: typeof AxioDBClass };
+
+interface BenchmarkOptions {
+  docs: number;
+  batchSize: number;
+  batch?: number;
+  queries: number;
+  unindexedSamples: number;
+  updateQueries: number;
+  deleteQueries: number;
+  vectorDim: number;
+  vectorQueries: number;
+  vectorMetric: VectorMetric;
+  vectorTopK: number;
+  keepData: boolean;
+  dir: string;
+}
+
+interface StorageFootprint {
+  totalBytes: number;
+  withoutIndexBytes: number;
+  indexBytes: number;
+  docCount: number;
+}
+
+interface PercentileStats {
+  min: string;
+  p25: string;
+  p50: string;
+  p75: string;
+  p90: string;
+  p95: string;
+  p99: string;
+  max: string;
+  avg: string;
+}
+
+interface BenchmarkDocument {
+  name: string;
+  email: string;
+  age: number;
+  score: number;
+  region: string;
+  unindexedTag: string;
+  metadata: {
+    loginCount: number;
+    tier: string;
+  };
+  active: boolean;
+  createdAt: string;
+  embedding?: number[];
+}
+
+function isVectorMetric(value: string): value is VectorMetric {
+  return value === 'cosine' || value === 'dot' || value === 'euclidean';
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function isSuccessResponse(res: SuccessInterface | ErrorInterface | undefined): boolean {
+  return Boolean(res && (res.status === true || res.statusCode === 200));
+}
+
+function hasReturnedDocuments(res: SuccessInterface | ErrorInterface | undefined): boolean {
+  if (!isSuccessResponse(res) || !res || !isRecord(res.data)) {
+    return false;
+  }
+  const docs = res.data.documents;
+  return Array.isArray(docs) && docs.length > 0;
+}
+
+function extractTotalCount(res: SuccessInterface | ErrorInterface | undefined, fallback: number): number {
+  if (res && isRecord(res.data) && typeof res.data.total === 'number') {
+    return res.data.total;
+  }
+  return fallback;
+}
 
 // ANSI Color formatting
 const c = {
@@ -31,12 +111,12 @@ const c = {
   cyan: '\x1b[36m',
   red: '\x1b[31m',
   gray: '\x1b[90m'
-};
+} as const;
 
 // Parse command line arguments
-function parseArgs() {
+function parseArgs(): BenchmarkOptions {
   const args = process.argv.slice(2);
-  const options = {
+  const options: BenchmarkOptions = {
     docs: 15000,           // Default set to 15k
     batchSize: 3000,       // Default batch size set to 3k
     queries: 500,          // Indexed read lookups
@@ -66,7 +146,10 @@ function parseArgs() {
       const val = parseInt(args[++i], 10);
       if (!isNaN(val) && val >= 0) options.vectorQueries = val;
     } else if (arg.startsWith('--vector-metric=')) {
-      options.vectorMetric = arg.split('=')[1].trim();
+      const metric = arg.split('=')[1].trim();
+      if (isVectorMetric(metric)) {
+        options.vectorMetric = metric;
+      }
     } else if (arg.startsWith('--docs=')) {
       const val = parseInt(arg.split('=')[1], 10);
       if (!isNaN(val) && val > 0) options.docs = val;
@@ -137,40 +220,40 @@ Options:
 }
 
 // Convert BigInt nanoseconds to milliseconds float
-function nsToMs(ns) {
+function nsToMs(ns: bigint): number {
   return Number(ns) / 1e6;
 }
 
 // Format bytes into readable MB
-function bytesToMB(bytes) {
+function bytesToMB(bytes: number): string {
   return (bytes / (1024 * 1024)).toFixed(2);
 }
 
 // Format bytes into readable string (B, KB, MB)
-function bytesToReadable(bytes) {
+function bytesToReadable(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(2)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-function safeRate(count, durationMs) {
+function safeRate(count: number, durationMs: number): number {
   if (count <= 0 || durationMs <= 0) return 0;
   return Math.round((count / durationMs) * 1000);
 }
 
-function clampWorkload(requested, available, minimum = 0) {
+function clampWorkload(requested: number, available: number, minimum = 0): number {
   if (available <= 0) return 0;
   return Math.max(minimum, Math.min(requested, available));
 }
 
 // Calculate directory sizes recursively (Total vs Data-only vs Indexes)
-function calculateDirSizes(dirPath) {
+function calculateDirSizes(dirPath: string): StorageFootprint {
   let totalBytes = 0;
   let withoutIndexBytes = 0;
   let indexBytes = 0;
   let docCount = 0;
 
-  function traverse(currentPath) {
+  function traverse(currentPath: string): void {
     if (!fs.existsSync(currentPath)) return;
     const entries = fs.readdirSync(currentPath, { withFileTypes: true });
     for (const entry of entries) {
@@ -193,7 +276,9 @@ function calculateDirSizes(dirPath) {
               docCount++;
             }
           }
-        } catch (_) {}
+        } catch {
+          // Ignore transient filesystem errors
+        }
       }
     }
   }
@@ -203,7 +288,7 @@ function calculateDirSizes(dirPath) {
 }
 
 // Enhanced Percentile calculator (min, p25, p50, p75, p90, p95, p99, max, avg)
-function calculatePercentiles(latencies) {
+function calculatePercentiles(latencies: number[]): PercentileStats {
   if (!latencies || latencies.length === 0) {
     return {
       min: '0.000',
@@ -219,7 +304,7 @@ function calculatePercentiles(latencies) {
   }
 
   const sorted = [...latencies].sort((a, b) => a - b);
-  const getP = (p) => sorted[Math.min(Math.floor((p / 100) * sorted.length), sorted.length - 1)];
+  const getP = (p: number): number => sorted[Math.min(Math.floor((p / 100) * sorted.length), sorted.length - 1)];
   const sum = sorted.reduce((acc, v) => acc + v, 0);
 
   return {
@@ -236,27 +321,27 @@ function calculatePercentiles(latencies) {
 }
 
 // Helper to remove directory cleanly (robust recursive deletion)
-function cleanDirectory(dirPath) {
+function cleanDirectory(dirPath: string): void {
   try {
     if (fs.existsSync(dirPath)) {
       fs.rmSync(dirPath, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
     }
-  } catch (err) {
+  } catch {
     // Ignore cleanup race conditions
   }
 }
 
 // Format percentiles output line
-function printPercentiles(stats, indent = '    ') {
+function printPercentiles(stats: PercentileStats, indent = '    '): void {
   console.log(`${indent}${c.dim}• Min:${c.reset}  ${stats.min.padStart(7)} ms | ${c.dim}p25:${c.reset}  ${stats.p25.padStart(7)} ms | ${c.dim}p50 (Med):${c.reset} ${stats.p50.padStart(7)} ms`);
   console.log(`${indent}${c.dim}• p75:${c.reset}  ${stats.p75.padStart(7)} ms | ${c.dim}p90:${c.reset}  ${stats.p90.padStart(7)} ms | ${c.dim}p95:${c.reset}       ${stats.p95.padStart(7)} ms`);
   console.log(`${indent}${c.dim}• p99:${c.reset}  ${stats.p99.padStart(7)} ms | ${c.dim}Max:${c.reset}  ${stats.max.padStart(7)} ms | ${c.dim}Avg:${c.reset}       ${stats.avg.padStart(7)} ms`);
 }
 
 // Fast random normalized vector generator
-function generateVector(dim) {
+function generateVector(dim: number): number[] | undefined {
   if (!dim || dim <= 0) return undefined;
-  const vec = new Array(dim);
+  const vec = new Array<number>(dim);
   let sumSq = 0;
   for (let i = 0; i < dim; i++) {
     const val = (Math.random() * 2) - 1;
@@ -271,11 +356,11 @@ function generateVector(dim) {
 }
 
 // Fast document batch generator with both indexed and unindexed fields
-function generateBatch(startIdx, count, vectorDim = 0) {
-  const batch = new Array(count);
+function generateBatch(startIdx: number, count: number, vectorDim = 0): BenchmarkDocument[] {
+  const batch = new Array<BenchmarkDocument>(count);
   for (let i = 0; i < count; i++) {
     const id = startIdx + i;
-    const doc = {
+    const doc: BenchmarkDocument = {
       // Indexed fields: email, age, score, name
       name: `User_${id}`,
       email: `user_${id}@bench.axiodb.org`,
@@ -299,7 +384,7 @@ function generateBatch(startIdx, count, vectorDim = 0) {
   return batch;
 }
 
-async function runBenchmark() {
+async function runBenchmark(): Promise<void> {
   const opts = parseArgs();
   activeBenchmarkDir = opts.dir;
   const initMem = process.memoryUsage();
@@ -318,7 +403,7 @@ async function runBenchmark() {
   console.log(`  ${c.dim}• Target Scale:${c.reset}      ${opts.docs.toLocaleString()} documents (Batch Size: ${opts.batchSize.toLocaleString()})`);
 
   // Setup cleanup handler for interrupts
-  const cleanup = () => {
+  const cleanup = (): void => {
     if (!opts.keepData) {
       cleanDirectory(opts.dir);
     }
@@ -341,9 +426,9 @@ async function runBenchmark() {
 
   let peakMemory = process.memoryUsage().heapUsed;
   let peakRss = process.memoryUsage().rss;
-  let storageFootprint = { totalBytes: 0, withoutIndexBytes: 0, indexBytes: 0, docCount: 0 };
+  let storageFootprint: StorageFootprint = { totalBytes: 0, withoutIndexBytes: 0, indexBytes: 0, docCount: 0 };
 
-  const trackMemory = () => {
+  const trackMemory = (): void => {
     const mem = process.memoryUsage();
     if (mem.heapUsed > peakMemory) peakMemory = mem.heapUsed;
     if (mem.rss > peakRss) peakRss = mem.rss;
@@ -378,7 +463,7 @@ async function runBenchmark() {
     const res = await collection.insertMany(batch);
     const batchDuration = nsToMs(process.hrtime.bigint() - batchStart);
 
-    if (res && (res.status === true || res.statusCode === 200)) {
+    if (isSuccessResponse(res)) {
       totalInserted += currentBatchCount;
     } else {
       console.error(`${c.red}Failed inserting batch ${b + 1}: ${JSON.stringify(res)}${c.reset}`);
@@ -398,7 +483,7 @@ async function runBenchmark() {
   console.log(`\n  ${c.green}✓ Ingestion Complete: ${totalInserted.toLocaleString()} docs in ${(totalIngestTimeMs / 1000).toFixed(2)}s (${c.bright}${overallIngestRate.toLocaleString()} docs/sec${c.reset}${c.green})${c.reset}`);
 
   const countCheck = await collection.totalDocuments();
-  const confirmedTotal = countCheck?.data?.total ?? totalInserted;
+  const confirmedTotal = extractTotalCount(countCheck, totalInserted);
   console.log(`  ${c.dim}Verified physical document count: ${confirmedTotal.toLocaleString()} on disk${c.reset}`);
 
   // Measure exact storage footprint on disk while all documents are present
@@ -430,7 +515,7 @@ async function runBenchmark() {
 
   // 2A: Indexed Point Reads
   console.log(`  ${c.dim}• Testing Indexed Point Reads (${readQueryCount.toLocaleString()} random exact matches)...${c.reset}`);
-  const indexedReadLatencies = [];
+  const indexedReadLatencies: number[] = [];
   const readStart = process.hrtime.bigint();
 
   for (let q = 0; q < readQueryCount; q++) {
@@ -441,7 +526,7 @@ async function runBenchmark() {
     const result = await collection.query({ email: targetEmail }).exec();
     const qDuration = nsToMs(process.hrtime.bigint() - qStart);
 
-    if (result && (result.status === true || result.statusCode === 200) && result.data?.documents?.length > 0) {
+    if (hasReturnedDocuments(result)) {
       indexedReadLatencies.push(qDuration);
     }
   }
@@ -455,7 +540,7 @@ async function runBenchmark() {
 
   // 2B: Unindexed Reads (Full Collection Scan)
   console.log(`\n  ${c.dim}• Testing Unindexed Point Reads (${unindexedReadSamples} full-scan lookups on 'unindexedTag')...${c.reset}`);
-  const unindexedReadLatencies = [];
+  const unindexedReadLatencies: number[] = [];
   const unindexedReadStart = process.hrtime.bigint();
 
   for (let q = 0; q < unindexedReadSamples; q++) {
@@ -466,7 +551,7 @@ async function runBenchmark() {
     const result = await collection.query({ unindexedTag: targetTag }).exec();
     const uDuration = nsToMs(process.hrtime.bigint() - uStart);
 
-    if (result && (result.status === true || result.statusCode === 200) && result.data?.documents?.length > 0) {
+    if (hasReturnedDocuments(result)) {
       unindexedReadLatencies.push(uDuration);
     }
   }
@@ -488,7 +573,7 @@ async function runBenchmark() {
 
   // 3A: Indexed Updates
   console.log(`  ${c.dim}• Testing Indexed UpdateOne (${indexedUpdateCount} queries on indexed 'email')...${c.reset}`);
-  const indexedUpdateLatencies = [];
+  const indexedUpdateLatencies: number[] = [];
 
   for (let u = 0; u < indexedUpdateCount; u++) {
     const targetId = Math.floor(Math.random() * totalInserted);
@@ -498,7 +583,7 @@ async function runBenchmark() {
     const res = await collection.update({ email: targetEmail }).UpdateOne({ score: 9999 });
     const uDuration = nsToMs(process.hrtime.bigint() - uStart);
 
-    if (res && (res.status === true || res.statusCode === 200)) {
+    if (isSuccessResponse(res)) {
       indexedUpdateLatencies.push(uDuration);
     }
   }
@@ -509,7 +594,7 @@ async function runBenchmark() {
 
   // 3B: Unindexed Updates
   console.log(`\n  ${c.dim}• Testing Unindexed UpdateOne (${unindexedReadSamples} queries on 'unindexedTag')...${c.reset}`);
-  const unindexedUpdateLatencies = [];
+  const unindexedUpdateLatencies: number[] = [];
 
   for (let u = 0; u < unindexedReadSamples; u++) {
     const targetId = Math.floor(Math.random() * totalInserted);
@@ -519,7 +604,7 @@ async function runBenchmark() {
     const res = await collection.update({ unindexedTag: targetTag }).UpdateOne({ score: 8888 });
     const uDuration = nsToMs(process.hrtime.bigint() - uStart);
 
-    if (res && (res.status === true || res.statusCode === 200)) {
+    if (isSuccessResponse(res)) {
       unindexedUpdateLatencies.push(uDuration);
     }
   }
@@ -531,22 +616,23 @@ async function runBenchmark() {
   // -------------------------------------------------------------
   // PHASE 4: Vector Similarity Search (Worker-Thread Flat Scan)
   // -------------------------------------------------------------
-  let vectorStats = null;
+  let vectorStats: PercentileStats | null = null;
   let vectorQPS = 0;
-  let hybridStats = null;
+  let hybridStats: PercentileStats | null = null;
   let hybridQPS = 0;
-  let hybridAdvantage = null;
+  let hybridAdvantage: string | null = null;
 
   if (opts.vectorDim > 0 && opts.vectorQueries > 0 && totalInserted > 0) {
     console.log(`\n${c.bright}${c.blue}[5/7] Testing Vector Similarity Search (${opts.vectorDim}-dim, ${opts.vectorMetric})...${c.reset}`);
 
     // 4A: Pure Vector Search (Full Dataset Flat Scan)
     console.log(`  ${c.dim}• 4A: Pure Vector Search (${opts.vectorQueries} queries across all ${totalInserted.toLocaleString()} docs)...${c.reset}`);
-    const vectorLatencies = [];
+    const vectorLatencies: number[] = [];
     const vStartTotal = process.hrtime.bigint();
 
     for (let v = 0; v < opts.vectorQueries; v++) {
       const probeVector = generateVector(opts.vectorDim);
+      if (!probeVector) continue;
       const vStart = process.hrtime.bigint();
       const res = await collection.vectorSearch('embedding', probeVector, {
         topK: opts.vectorTopK,
@@ -554,7 +640,7 @@ async function runBenchmark() {
       });
       const vDuration = nsToMs(process.hrtime.bigint() - vStart);
 
-      if (res && (res.status === true || res.statusCode === 200) && res.data?.documents?.length > 0) {
+      if (hasReturnedDocuments(res)) {
         vectorLatencies.push(vDuration);
       }
     }
@@ -572,11 +658,12 @@ async function runBenchmark() {
 
     // 4B: Hybrid Vector Search (Filter Query + Vector Search)
     console.log(`\n  ${c.dim}• 4B: Hybrid Vector Search (${opts.vectorQueries} queries pre-filtered on 'region: us-east')...${c.reset}`);
-    const hybridLatencies = [];
+    const hybridLatencies: number[] = [];
     const hStartTotal = process.hrtime.bigint();
 
     for (let v = 0; v < opts.vectorQueries; v++) {
       const probeVector = generateVector(opts.vectorDim);
+      if (!probeVector) continue;
       const hStart = process.hrtime.bigint();
       const res = await collection
         .query({ region: 'us-east' })
@@ -587,7 +674,7 @@ async function runBenchmark() {
         .exec();
       const hDuration = nsToMs(process.hrtime.bigint() - hStart);
 
-      if (res && (res.status === true || res.statusCode === 200) && res.data?.documents?.length > 0) {
+      if (hasReturnedDocuments(res)) {
         hybridLatencies.push(hDuration);
       }
     }
@@ -618,7 +705,7 @@ async function runBenchmark() {
 
   // 5A: Indexed Deletes
   console.log(`  ${c.dim}• Testing Indexed deleteOne (${indexedDeleteCount} deletions by indexed 'email')...${c.reset}`);
-  const indexedDeleteLatencies = [];
+  const indexedDeleteLatencies: number[] = [];
 
   for (let d = 0; d < indexedDeleteCount; d++) {
     const targetId = totalInserted - 1 - d;
@@ -629,7 +716,7 @@ async function runBenchmark() {
     const res = await collection.delete({ email: targetEmail }).deleteOne();
     const dDuration = nsToMs(process.hrtime.bigint() - dStart);
 
-    if (res && (res.status === true || res.statusCode === 200)) {
+    if (isSuccessResponse(res)) {
       indexedDeleteLatencies.push(dDuration);
     }
   }
@@ -640,7 +727,7 @@ async function runBenchmark() {
 
   // 5B: Unindexed Deletes
   console.log(`\n  ${c.dim}• Testing Unindexed deleteOne (${unindexedDeleteCount} deletions by 'unindexedTag')...${c.reset}`);
-  const unindexedDeleteLatencies = [];
+  const unindexedDeleteLatencies: number[] = [];
 
   for (let d = 0; d < unindexedDeleteCount; d++) {
     const targetId = totalInserted - 1 - indexedDeleteCount - d;
@@ -651,7 +738,7 @@ async function runBenchmark() {
     const res = await collection.delete({ unindexedTag: targetTag }).deleteOne();
     const dDuration = nsToMs(process.hrtime.bigint() - dStart);
 
-    if (res && (res.status === true || res.statusCode === 200)) {
+    if (isSuccessResponse(res)) {
       unindexedDeleteLatencies.push(dDuration);
     }
   }
@@ -669,7 +756,7 @@ async function runBenchmark() {
   let warmStats = calculatePercentiles([]);
   let cacheSpeedupLabel = 'N/A (insufficient remaining documents)';
   let coldMs = 0;
-  let cacheSpeedup = null;
+  let cacheSpeedup: string | null = null;
   const remainingForCache = totalInserted - indexedDeleteCount - unindexedDeleteCount;
 
   if (remainingForCache > 0) {
@@ -680,7 +767,7 @@ async function runBenchmark() {
     await collection.query({ email: cacheSampleEmail }).exec();
     coldMs = nsToMs(process.hrtime.bigint() - coldStart);
 
-    const warmLatencies = [];
+    const warmLatencies: number[] = [];
     for (let i = 0; i < 100; i++) {
       const wStart = process.hrtime.bigint();
       await collection.query({ email: cacheSampleEmail }).exec();
@@ -711,7 +798,7 @@ async function runBenchmark() {
   const commitRes = await txCommit.commit();
   const txCommitMs = nsToMs(process.hrtime.bigint() - txCommitStart);
 
-  if (commitRes && (commitRes.status === true || commitRes.statusCode === 200)) {
+  if (isSuccessResponse(commitRes)) {
     console.log(`  ${c.green}✓ Atomic Commit Verified:${c.reset} 1,000 records committed in ${txCommitMs.toFixed(2)} ms`);
   } else {
     console.log(`  ${c.red}✗ Atomic Commit Failed:${c.reset} ${JSON.stringify(commitRes)}`);
@@ -720,7 +807,7 @@ async function runBenchmark() {
   // ACID Atomic Rollback Test (1,000 documents, 0 data leakage)
   console.log(`  ${c.dim}• Testing Atomic Rollback (1,000 records staged then rolled back)...${c.reset}`);
   const countBeforeRollback = await collection.totalDocuments();
-  const docsBefore = countBeforeRollback?.data?.total || 0;
+  const docsBefore = extractTotalCount(countBeforeRollback, 0);
 
   const txRollback = collection.beginTransaction();
   for (let i = 0; i < 1000; i++) {
@@ -734,7 +821,7 @@ async function runBenchmark() {
   }
   await txRollback.rollback();
   const countAfterRollback = await collection.totalDocuments();
-  const docsAfter = countAfterRollback?.data?.total || 0;
+  const docsAfter = extractTotalCount(countAfterRollback, 0);
 
   if (docsBefore === docsAfter) {
     console.log(`  ${c.green}✓ ACID Rollback Verified:${c.reset} 100% Consistent (0 leaked records: ${docsBefore.toLocaleString()} before == ${docsAfter.toLocaleString()} after)`);
@@ -791,7 +878,7 @@ async function runBenchmark() {
   }
 }
 
-runBenchmark().catch((err) => {
+runBenchmark().catch((err: unknown) => {
   console.error(`\n${c.red}Benchmark execution encountered an error:${c.reset}`, err);
   cleanDirectory(activeBenchmarkDir);
   process.exit(1);

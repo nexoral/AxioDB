@@ -1,17 +1,23 @@
-import { KB_KEY, KB_URL } from '../config/constants.js';
-import { today } from '../utils/counter.js';
+import { KB_KEY, KB_URL } from '../config/constants.ts';
+import { today } from '../utils/counter.ts';
 
-export async function getKnowledgeBase(env) {
+interface CachedKnowledgeBase {
+  date?: unknown;
+  markdown?: unknown;
+}
+
+export async function getKnowledgeBase(env: Env): Promise<string> {
   const currentDate = today();
-  let cached = null;
+  let cached: CachedKnowledgeBase | null = null;
 
   try {
     const raw = await env.EMAIL_KV.get(KB_KEY);
     if (raw) {
-      cached = JSON.parse(raw);
+      cached = JSON.parse(raw) as CachedKnowledgeBase;
     }
   } catch (err) {
-    console.warn('[KB Cache] Error reading/parsing cached knowledge base:', err?.message || err);
+    const messageText = err instanceof Error ? err.message : err;
+    console.warn('[KB Cache] Error reading/parsing cached knowledge base:', messageText);
   }
 
   // Daily cache hit: return cached version if fetched today
@@ -42,7 +48,8 @@ export async function getKnowledgeBase(env) {
       console.warn(`[KB Fetch Warning] GitHub returned HTTP ${response.status}`);
     }
   } catch (fetchError) {
-    console.error('[KB Fetch Error] Failed to fetch knowledge base from GitHub:', fetchError?.message || fetchError);
+    const messageText = fetchError instanceof Error ? fetchError.message : fetchError;
+    console.error('[KB Fetch Error] Failed to fetch knowledge base from GitHub:', messageText);
   }
 
   // Fault-tolerant fallback: use previous cached version if fetch fails

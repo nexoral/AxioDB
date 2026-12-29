@@ -1,22 +1,39 @@
-import { MODELS } from '../config/constants.js';
+import { MODELS } from '../config/constants.ts';
 
-export function extractChoice(obj, fallback = null) {
+export interface ClefDecision {
+  action: string;
+  urgency: string;
+  modelRoute: string;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object';
+}
+
+export function extractChoice(obj: unknown, fallback: string | null = null): string | null {
   if (!obj) return fallback;
   if (typeof obj === 'string') return obj;
-  if (obj.choice) return obj.choice;
-  if (obj.selected) return obj.selected;
-  if (obj.value) return obj.value;
-  if (obj.probabilities && typeof obj.probabilities === 'object') {
-    const sorted = Object.entries(obj.probabilities).sort((a, b) => b[1] - a[1]);
+  if (!isRecord(obj)) return fallback;
+  if (obj.choice) return String(obj.choice);
+  if (obj.selected) return String(obj.selected);
+  if (obj.value) return String(obj.value);
+  if (isRecord(obj.probabilities)) {
+    const sorted = Object.entries(obj.probabilities)
+      .filter((entry): entry is [string, number] => typeof entry[1] === 'number')
+      .sort((a, b) => b[1] - a[1]);
     if (sorted.length > 0) return sorted[0][0];
   }
   return fallback;
 }
 
-export function parseClefDecision(response) {
-  if (!response) return null;
-  const answers = response?.result?.answers || response?.answers || response;
-  if (!answers || typeof answers !== 'object') return null;
+export function parseClefDecision(response: unknown): ClefDecision | null {
+  if (!isRecord(response)) return null;
+  const result = isRecord(response.result) ? response.result : null;
+  const answers = (result && isRecord(result.answers) ? result.answers : null)
+    || (isRecord(response.answers) ? response.answers : null)
+    || response;
+
+  if (!isRecord(answers)) return null;
 
   const action = extractChoice(answers.action);
   const urgency = extractChoice(answers.urgency, 'NORMAL');
@@ -30,7 +47,7 @@ export function parseClefDecision(response) {
   };
 }
 
-export async function triageEmail(env, emailState) {
+export async function triageEmail(env: Env, emailState: string): Promise<ClefDecision | null> {
   console.log(`[Step 1: Clef] Starting triage with ${MODELS.DECISION}...`);
 
   for (let attempt = 1; attempt <= 2; attempt++) {
@@ -81,9 +98,10 @@ export async function triageEmail(env, emailState) {
       }
       throw new Error(`Unparseable Clef response: ${(JSON.stringify(clefResponse) || '').slice(0, 300)}`);
     } catch (error) {
-      console.warn(`[Step 1: Clef Retry] Attempt ${attempt}/2 failed:`, error?.message || error);
+      const messageText = error instanceof Error ? error.message : error;
+      console.warn(`[Step 1: Clef Retry] Attempt ${attempt}/2 failed:`, messageText);
       if (attempt < 2) {
-        await new Promise((resolve) => setTimeout(resolve, 1500));
+        await new Promise<void>((resolve) => setTimeout(resolve, 1500));
       } else {
         throw error;
       }

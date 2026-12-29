@@ -10,9 +10,9 @@ export const MODELS = {
     MEDIUM: '@cf/mistralai/mistral-small-3.1-24b-instruct',
     HIGH: '@cf/qwen/qwen2.5-coder-32b-instruct',
   },
-};
+} as const;
 
-export const STOP_WORDS = new Set([
+export const STOP_WORDS = new Set<string>([
   'the', 'and', 'for', 'that', 'this', 'with', 'from', 'have', 'what', 'your',
   'how', 'can', 'are', 'not', 'you', 'all', 'any', 'but', 'about', 'more',
   'use', 'does', 'when', 'will', 'was', 'were', 'been', 'there', 'their',

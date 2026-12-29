@@ -5,8 +5,15 @@
     <link>https://axiodb.in/changelog</link>
     <description>Release notes and version history for AxioDB: Embedded Database for AI Agents (verified on Node.js, Bun &amp; Deno).</description>
     <language>en</language>
-    <lastBuildDate>Mon, 28 Dec 2026 23:35:35 GMT</lastBuildDate>
+    <lastBuildDate>Tue, 29 Dec 2026 02:55:38 GMT</lastBuildDate>
     <atom:link href="https://axiodb.in/feed.xml" rel="self" type="application/rss+xml" />
+    <item>
+      <title>AxioDB v30.63.3 — Unified TypeScript test suite across Node.js and Bun, Test/ directory flattening, and compile-time type safety</title>
+      <link>https://axiodb.in/changelog</link>
+      <guid isPermaLink="false">axiodb-30.63.3</guid>
+      <pubDate>Tue, 29 Dec 2026 00:00:00 GMT</pubDate>
+      <description>Complete Test Suite TypeScript Migration (36 → 18 Files): Converted all JavaScript test runners, helpers (TestRunner.ts, assertions.ts, fixtures.ts), and 14 integration test suites to strict TypeScript with zero explicit any types and zero remaining .js files under Test/, preserving 100% of existing test logic, assertions, timeouts, and cleanup | Unified Node.js &amp; Bun Test Architecture: Eliminated the duplicate Test/bun/ directory (~10,000 lines / ~400 KB of duplicated code) by adding lightweight runtime detection (process.versions.bun) in Test/run.ts, crash-recovery.test.ts, and read.test.ts (preserving Bun NO_PROXY handling, runtime-matched child spawns, 100k docs / 5000ms limit on Node, and 10k docs / 2000ms limit on Bun) — Bun now also runs the PackageInfo.helper.js layout assertions in http-api.test.ts | Flattened Test/ Layout: Removed the redundant Test/node/ wrapper so all test code lives directly under Test/run.ts, Test/helpers/, and Test/modules/*.test.ts; updated all relative imports and split path.join(__dirname, ...) paths (including MCP_TOOLS_FILE in mcp-confirm.test.ts) while keeping security traversal fixture strings untouched</description>
+    </item>
     <item>
       <title>AxioDB v30.63.2 — Full TypeScript migration for Electron Control, strict typecheck gating, and Axios/filter hardening</title>
       <link>https://axiodb.in/changelog</link>

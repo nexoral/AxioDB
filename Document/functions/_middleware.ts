@@ -14,16 +14,30 @@
  * extension-less path and no prerendered file exists for it, serve 404.html
  * (built by the vite-react-ssg catch-all route) with a 404 status instead.
  *
- * Written in plain JS on purpose: no build step and no @cloudflare/workers-types
- * dependency for ~60 lines of edge glue.
+ * Uses minimal local types to avoid an @cloudflare/workers-types dependency
+ * for ~60 lines of edge glue.
  */
 
-const wantsMarkdown = (accept) => /(^|,|\s)text\/markdown\b/i.test(accept);
+interface AssetsBinding {
+  fetch(input: Request | URL | string): Promise<Response>;
+}
+
+interface Env {
+  ASSETS: AssetsBinding;
+}
+
+interface EventContext {
+  request: Request;
+  env: Env;
+  next: () => Promise<Response>;
+}
+
+const wantsMarkdown = (accept: string): boolean => /(^|,|\s)text\/markdown\b/i.test(accept);
 
 /** Rough 4-chars-per-token estimate, advertised via x-markdown-tokens. */
-const estimateTokens = (text) => Math.ceil(text.length / 4);
+const estimateTokens = (text: string): number => Math.ceil(text.length / 4);
 
-export async function onRequest({ request, env, next }) {
+export async function onRequest({ request, env, next }: EventContext): Promise<Response> {
   const url = new URL(request.url);
 
   // Only pages negotiate; .json/.txt/.md/assets are served as-is so they stay

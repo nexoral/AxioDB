@@ -1,16 +1,18 @@
 import PostalMime from 'postal-mime';
-import { AI_KEY, RESEND_KEY, MODELS } from './constants.js';
-import { getFormattedSystemPrompt } from './prompts.js';
-import { readCount, bumpCount } from '../utils/counter.js';
-import { getKnowledgeBase } from '../rag/knowledgeBase.js';
-import { searchVectorlessRAG } from '../rag/vectorlessRag.js';
-import { triageEmail } from '../triage/decisionEngine.js';
-import { extractModelResponse } from '../writer/modelExtractor.js';
-import { parseVerdict } from '../writer/jsonParser.js';
-import { forwardToDestination, sendReplyEmail } from '../utils/emailSender.js';
+import { AI_KEY, RESEND_KEY, MODELS } from './constants.ts';
+import { getFormattedSystemPrompt } from './prompts.ts';
+import { readCount, bumpCount } from '../utils/counter.ts';
+import { getKnowledgeBase } from '../rag/knowledgeBase.ts';
+import { searchVectorlessRAG } from '../rag/vectorlessRag.ts';
+import { triageEmail } from '../triage/decisionEngine.ts';
+import type { ClefDecision } from '../triage/decisionEngine.ts';
+import { extractModelResponse } from '../writer/modelExtractor.ts';
+import { parseVerdict } from '../writer/jsonParser.ts';
+import type { WriterVerdict } from '../writer/jsonParser.ts';
+import { forwardToDestination, sendReplyEmail } from '../utils/emailSender.ts';
 
 export default {
-  async email(message, env, ctx) {
+  async email(message: ForwardableEmailMessage, env: Env, _ctx: ExecutionContext): Promise<void> {
     const destination = env.DESTINATION_EMAIL;
     const aiLimit = Number.parseInt(env.AI_DAILY_LIMIT, 10) || 100;
     const resendLimit = Number.parseInt(env.RESEND_DAILY_LIMIT, 10) || 100;
@@ -19,7 +21,7 @@ export default {
     const mail = await parser.parse(message.raw);
 
     const sender = mail.from?.address || message.from;
-    const recipient = message.to || mail.to?.[0]?.address;
+    const recipient = message.to || mail.to?.[0]?.address || '';
     const subject = mail.subject || '(no subject)';
     const body = (mail.text || '').trim().slice(0, 2000);
 
@@ -38,7 +40,7 @@ export default {
 
     // 2. Step 1: Decision Stage with Clef-Flash (Fast Triage)
     const emailState = `From: ${sender}\nTo: ${recipient}\nSubject: ${subject}\n\n${body || '(empty body)'}`;
-    let decision = null;
+    let decision: ClefDecision | null = null;
 
     try {
       decision = await triageEmail(env, emailState);
@@ -91,11 +93,12 @@ export default {
       : emailState;
 
     // 6. Step 3: Writer Generation Stage (Multi-Model Router)
-    const targetModel = MODELS.WRITERS[modelRoute] || MODELS.WRITERS.LOW;
+    const writerModels: Record<string, string> = MODELS.WRITERS;
+    const targetModel = writerModels[modelRoute] || MODELS.WRITERS.LOW;
     console.log(`[Step 3: Writer Routing] Routed to ${modelRoute} -> Generating reply with ${targetModel}...`);
 
     const systemPromptFormatted = getFormattedSystemPrompt();
-    let writerVerdict = null;
+    let writerVerdict: WriterVerdict | null = null;
 
     for (let attempt = 1; attempt <= 2; attempt++) {
       try {
@@ -130,15 +133,21 @@ export default {
           `Unparseable writer response from ${targetModel}: ${(JSON.stringify(aiResponse) || '').slice(0, 1000)}`
         );
       } catch (error) {
-        console.warn(`[Step 3: Writer Retry] Attempt ${attempt}/2 failed on ${targetModel}:`, error?.message || error);
+        const messageText = error instanceof Error ? error.message : error;
+        console.warn(`[Step 3: Writer Retry] Attempt ${attempt}/2 failed on ${targetModel}:`, messageText);
         if (attempt < 2) {
-          await new Promise((resolve) => setTimeout(resolve, 1500));
+          await new Promise<void>((resolve) => setTimeout(resolve, 1500));
         } else {
           console.error(`[Step 3: Writer Permanent Failure] Model ${targetModel} failed. Forwarding to destination.`, error);
           await forwardToDestination(message, destination, { reason: 'writer-error' });
           return;
         }
       }
+    }
+
+    if (!writerVerdict) {
+      await forwardToDestination(message, destination, { reason: 'writer-error' });
+      return;
     }
 
     // 7. Step 4: Resend Dispatch
@@ -155,7 +164,8 @@ export default {
         resendLimit,
       });
     } catch (error) {
-      console.error('[Step 4: Resend Failure] Falling back to forwarding.', error?.message || error);
+      const messageText = error instanceof Error ? error.message : error;
+      console.error('[Step 4: Resend Failure] Falling back to forwarding.', messageText);
       await forwardToDestination(message, destination, { reason: 'resend-error' });
     }
   },

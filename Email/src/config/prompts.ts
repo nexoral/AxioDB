@@ -33,7 +33,7 @@ FINAL REMINDER — ONLY VALID JSON:
 {"action":"REPLY"|"FORWARD"|"DROP","reason":"short","urgency":"CRITICAL"|"HIGH"|"NORMAL"|"LOW","subject":"reply subject","text":"plain text reply body"}
 Start your response with { and end with }. No text before or after.`;
 
-export function getFormattedSystemPrompt() {
+export function getFormattedSystemPrompt(): string {
   const todayDate = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
   const currentTime = new Date().toLocaleTimeString('en-GB', {
     timeZone: 'Asia/Kolkata',

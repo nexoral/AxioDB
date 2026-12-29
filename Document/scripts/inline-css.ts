@@ -10,7 +10,7 @@
  * which is fine for these static docs pages.
  *
  * Runs as part of `postbuild`, after the SSG pass has written AxioDB_Docs/.
- * Plain Node, no dependencies.
+ * No extra dependencies.
  */
 import { readdirSync, readFileSync, writeFileSync, existsSync, unlinkSync } from "node:fs";
 import { join, dirname } from "node:path";
@@ -23,13 +23,13 @@ const LINK_RE = /<link[^>]*rel="stylesheet"[^>]*href="(\/assets\/[^"]+\.css)"[^>
 
 const files = readdirSync(outDir).filter((f) => f.endsWith(".html"));
 let inlined = 0;
-const inlinedCssFiles = new Set();
+const inlinedCssFiles = new Set<string>();
 
 for (const file of files) {
   const path = join(outDir, file);
   const html = readFileSync(path, "utf8");
 
-  const next = html.replace(LINK_RE, (match, href) => {
+  const next = html.replace(LINK_RE, (match: string, href: string) => {
     const cssPath = join(outDir, href.replace(/^\//, ""));
     if (!existsSync(cssPath)) return match; // leave as-is if something's off
     inlinedCssFiles.add(cssPath);

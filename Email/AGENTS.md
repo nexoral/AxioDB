@@ -13,14 +13,15 @@ Cloudflare Workers (compatibility date `2024-02-28`) · `postal-mime` (email MIM
 <directory_map>
 ## Directory Map
 
-* **`index.js`** — Worker entrypoint exporting default email handler
+* **`index.ts`** — Worker entrypoint exporting default email handler
 * **`wrangler.toml`** — Cloudflare Worker configuration (Workers AI binding, `EMAIL_KV`, secrets)
 * **`src/`** — Worker agent source
-  * `config/` — Pipeline orchestrator (`index.js`), system prompts (`prompts.js`), model constants (`constants.js`)
-  * `triage/` — `decisionEngine.js` (fast classification: `DROP`, `FORWARD`, `REPLY`)
-  * `rag/` — `knowledgeBase.js` & `vectorlessRag.js` (TF-IDF documentation context retrieval)
-  * `writer/` — `modelExtractor.js` & `jsonParser.js` (multi-model response generation and JSON parsing)
-  * `utils/` — `counter.js` (KV quota enforcement), `emailSender.js` (Resend & Cloudflare forwarding)
+  * `config/` — Pipeline orchestrator (`index.ts`), system prompts (`prompts.ts`), model constants (`constants.ts`)
+  * `triage/` — `decisionEngine.ts` (fast classification: `DROP`, `FORWARD`, `REPLY`)
+  * `rag/` — `knowledgeBase.ts` & `vectorlessRag.ts` (TF-IDF documentation context retrieval)
+  * `writer/` — `modelExtractor.ts` & `jsonParser.ts` (multi-model response generation and JSON parsing)
+  * `utils/` — `counter.ts` (KV quota enforcement), `emailSender.ts` (Resend & Cloudflare forwarding), `resend.ts` (Resend REST client)
+  * `types/` — `env.d.ts` (Cloudflare Worker binding types)
 </directory_map>
 
 <commands>

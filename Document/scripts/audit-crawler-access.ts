@@ -19,13 +19,30 @@
  * cf-mitigated: challenge header, which looks like success to a naive
  * status-code check but blocks indexing entirely.
  *
- * Usage: node scripts/audit-crawler-access.mjs [baseUrl]
+ * Usage: npx tsx scripts/audit-crawler-access.ts [baseUrl]
  */
 import { routeMeta } from "../src/routeMeta.ts";
 
+interface DriftResult {
+  missingFromSitemap: string[];
+  extraInSitemap: string[];
+}
+
+interface ProbeResult {
+  path: string;
+  status: number;
+  cf: string;
+  type: string;
+  bytes: number;
+  title: string;
+  block: string | null;
+  robots: string | null;
+  prerendered?: boolean;
+}
+
 const BASE = (process.argv[2] ?? "https://axiodb.in").replace(/\/+$/, "");
 
-const USER_AGENTS = {
+const USER_AGENTS: Record<string, string> = {
   "Googlebot-Desktop":
     "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
   "Googlebot-Smartphone":
@@ -36,7 +53,7 @@ const USER_AGENTS = {
 };
 
 /** Markers that mean a challenge page was served instead of the real route. */
-const CHALLENGE_MARKERS = [
+const CHALLENGE_MARKERS: readonly string[] = [
   "Just a moment",
   "Attention Required",
   "cf-browser-verification",
@@ -46,7 +63,7 @@ const CHALLENGE_MARKERS = [
 ];
 
 /** Machine-readable endpoints probed in addition to the sitemap's pages. */
-const EXTRA_PATHS = [
+const EXTRA_PATHS: readonly string[] = [
   "/robots.txt",
   "/llms.txt",
   "/llms-full.txt",
@@ -57,7 +74,7 @@ const EXTRA_PATHS = [
   "/nonexistent-page-404-probe",
 ];
 
-const BROWSER_HEADERS = {
+const BROWSER_HEADERS: Record<string, string> = {
   Accept:
     "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
   "Accept-Language": "en-US,en;q=0.9",
@@ -70,7 +87,7 @@ const BROWSER_HEADERS = {
 };
 
 /** Fetch the live sitemap and return the paths it lists, in document order. */
-async function discoverFromSitemap() {
+async function discoverFromSitemap(): Promise<string[]> {
   const res = await fetch(`${BASE}/sitemap.xml`, {
     headers: { "User-Agent": USER_AGENTS["Googlebot-Desktop"], ...BROWSER_HEADERS },
   });
@@ -89,7 +106,7 @@ async function discoverFromSitemap() {
 }
 
 /** Compare the sitemap against the local route table to surface drift. */
-function checkDrift(sitemapPaths) {
+function checkDrift(sitemapPaths: string[]): DriftResult {
   const s = new Set(sitemapPaths);
   const local = routeMeta.map((r) => r.path);
 
@@ -101,7 +118,7 @@ function checkDrift(sitemapPaths) {
   return { missingFromSitemap, extraInSitemap };
 }
 
-function looksBlocked(body, headers) {
+function looksBlocked(body: string, headers: Headers): string | null {
   if (headers.get("cf-mitigated")) return `cf-mitigated: ${headers.get("cf-mitigated")}`;
   for (const marker of CHALLENGE_MARKERS) {
     if (body.includes(marker)) return `challenge marker: "${marker}"`;
@@ -109,7 +126,7 @@ function looksBlocked(body, headers) {
   return null;
 }
 
-async function probe(path, ua) {
+async function probe(path: string, ua: string): Promise<ProbeResult> {
   const url = path.startsWith("http") ? path : `${BASE}${path}`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 20000);
@@ -137,23 +154,27 @@ async function probe(path, ua) {
       robots,
       prerendered: body.includes("data-server-rendered") || /\.html/.test(path) === false,
     };
-  } catch (err) {
-    return { path, status: 0, cf: "-", type: "-", bytes: 0, title: "", block: err.name === "AbortError" ? "timeout" : String(err.message), robots: null };
+  } catch (err: unknown) {
+    const message = err instanceof Error
+      ? (err.name === "AbortError" ? "timeout" : err.message)
+      : String(err);
+    return { path, status: 0, cf: "-", type: "-", bytes: 0, title: "", block: message, robots: null };
   } finally {
     clearTimeout(timer);
   }
 }
 
-const ICON = { ok: "✅", bad: "❌", warn: "⚠️" };
+const ICON = { ok: "✅", bad: "❌", warn: "⚠️" } as const;
 
 // 1. Discover the URL list from the live sitemap, the way a crawler would.
 console.log(`\n${"=".repeat(78)}\nDiscovering URLs from ${BASE}/sitemap.xml\n${"=".repeat(78)}`);
 
-let sitemapPaths;
+let sitemapPaths: string[];
 try {
   sitemapPaths = await discoverFromSitemap();
-} catch (err) {
-  console.error(`\n❌ Could not read the sitemap: ${err.message}`);
+} catch (err: unknown) {
+  const message = err instanceof Error ? err.message : String(err);
+  console.error(`\n❌ Could not read the sitemap: ${message}`);
   console.error("   Nothing to audit - fix the sitemap first, then re-run.\n");
   process.exit(1);
 }
@@ -181,7 +202,7 @@ const allPaths = [...new Set([...sitemapPaths, ...EXTRA_PATHS])];
 // 3. Same sweep per crawler.
 for (const [label, ua] of Object.entries(USER_AGENTS)) {
   console.log(`\n${"=".repeat(78)}\n${label}\n${"=".repeat(78)}`);
-  const rows = [];
+  const rows: ProbeResult[] = [];
 
   for (const path of allPaths) rows.push(await probe(path, ua));
 

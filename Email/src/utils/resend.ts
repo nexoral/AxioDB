@@ -1,12 +1,31 @@
 const RESEND_API_URL = 'https://api.resend.com/emails';
 
+export interface ResendEmailPayload {
+  from: string;
+  to: string | string[];
+  subject: string;
+  text?: string;
+  html?: string;
+  replyTo?: string | string[];
+}
+
+export interface ResendResponse {
+  id?: string;
+}
+
+interface ResendErrorBody {
+  id?: string;
+  message?: string;
+  name?: string;
+}
+
 /**
  * Sends a transactional email via the Resend REST API.
- * @param {string} apiKey
- * @param {{ from: string, to: string | string[], subject: string, text?: string, html?: string, replyTo?: string | string[] }} payload
- * @returns {Promise<{ id?: string }>}
  */
-export async function sendResendEmail(apiKey, { from, to, subject, text, html, replyTo }) {
+export async function sendResendEmail(
+  apiKey: string,
+  { from, to, subject, text, html, replyTo }: ResendEmailPayload
+): Promise<ResendResponse> {
   if (!apiKey || typeof apiKey !== 'string') {
     throw new Error('Resend send failed: missing RESEND_API_KEY');
   }
@@ -33,9 +52,9 @@ export async function sendResendEmail(apiKey, { from, to, subject, text, html, r
   });
 
   const raw = await response.text();
-  let parsed = null;
+  let parsed: ResendErrorBody | null = null;
   try {
-    parsed = raw ? JSON.parse(raw) : null;
+    parsed = raw ? (JSON.parse(raw) as ResendErrorBody) : null;
   } catch {
     parsed = null;
   }

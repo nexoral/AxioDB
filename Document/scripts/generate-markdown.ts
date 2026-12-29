@@ -7,7 +7,7 @@
  * single source of truth for page content, instead of maintaining a parallel
  * set of hand-written Markdown files that would immediately drift.
  *
- * functions/_middleware.js serves these in response to "Accept: text/markdown".
+ * functions/_middleware.ts serves these in response to "Accept: text/markdown".
  */
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
