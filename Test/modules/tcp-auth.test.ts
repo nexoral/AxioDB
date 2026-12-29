@@ -731,6 +731,40 @@ class TcpAuthTests extends TestRunner {
         }
       });
 
+      await this.test('Concurrent CHANGE_PASSWORD guesses cannot exceed the rate-limit threshold', async () => {
+        const superClient = await this.authenticatedClient('tcpsuperadmin', 'TcpSuperPass1');
+        try {
+          const createRes = await superClient.send(CommandType.CREATE_USER, {
+            username: 'tcp_cp_burst',
+            password: 'BurstPassword1!',
+            role: 'View',
+          });
+          assert.equal(createRes.statusCode, 201);
+
+          const burstClient = new RawTcpClient();
+          await burstClient.connect();
+          const responses = await Promise.all(
+            Array.from({ length: 10 }, (_, i) =>
+              burstClient.send(CommandType.CHANGE_PASSWORD, {
+                username: 'tcp_cp_burst',
+                currentPassword: `wrong-burst-${i}`,
+                newPassword: 'NewBurstPassword1!',
+              }),
+            ),
+          );
+          burstClient.close();
+
+          const checkedCount = responses.filter((r) => r.statusCode === 400).length;
+          const rateLimitedCount = responses.filter((r) => r.statusCode === 429).length;
+          assert.equal(checkedCount, 5, 'At most 5 concurrent guesses should be verified');
+          assert.equal(rateLimitedCount, 5, 'Remaining concurrent guesses should be rejected with 429');
+        } finally {
+          CoreDBMS.LoginRateLimiter.clearAll();
+          await superClient.send(CommandType.DELETE_USER, { username: 'tcp_cp_burst' });
+          superClient.close();
+        }
+      });
+
       await this.test('LIST_PERMISSIONS, CREATE_ROLE, LIST_ROLES and DELETE_ROLE lifecycle', async () => {
         const client = await this.authenticatedClient('tcpsuperadmin', 'TcpSuperPass1');
 

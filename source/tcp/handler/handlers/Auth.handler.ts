@@ -216,7 +216,22 @@ export default class AuthHandler {
       };
     }
 
-    const result = await this.authService.changeOwnPassword(username, currentPassword, newPassword);
+    if (!LoginRateLimiter.tryAcquireAttempt(remoteIp, username)) {
+      return {
+        id: requestId,
+        statusCode: StatusCode.TOO_MANY_REQUESTS,
+        message: ErrorMessage.TOO_MANY_LOGIN_ATTEMPTS,
+        error: ErrorMessage.TOO_MANY_LOGIN_ATTEMPTS,
+      };
+    }
+
+    let result: { success: boolean; message: string; invalidCurrentPassword?: boolean };
+    try {
+      result = await this.authService.changeOwnPassword(username, currentPassword, newPassword);
+    } finally {
+      LoginRateLimiter.releaseAttempt(remoteIp, username);
+    }
+
     if (!result.success) {
       if (result.invalidCurrentPassword) {
         LoginRateLimiter.recordFailure(remoteIp, username);
