@@ -24,6 +24,7 @@ Document/.wrangler
 AllFeature.js
 # Test and benchmark runtime directories
 Test/Test*
+.test-dist/
 TestCRUD/
 benchmark/Benchmark_TempData/
 

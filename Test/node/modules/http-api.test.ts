@@ -1,23 +1,125 @@
-/* eslint-disable @typescript-eslint/no-require-imports */
-/* eslint-disable no-undef */
+import * as fs from 'fs';
+import * as path from 'path';
+import * as os from 'os';
+import * as http from 'http';
+import TestRunner = require('../helpers/TestRunner');
+import { assert } from '../helpers/assertions';
 
-const TestRunner = require('../helpers/TestRunner');
-const { assert } = require('../helpers/assertions');
-const fs = require('fs');
-const path = require('path');
-const os = require('os');
-const http = require('http');
+interface CollectionLike {
+  newIndex(...fields: string[]): Promise<unknown>;
+  insertMany(docs: Array<Record<string, unknown>>): Promise<{ data: { id: string[] } }>;
+}
 
-const { AxioDB } = require('../../../axiodb.js');
-const { getAxioDBPackageInfo } = require('../../../lib/Helper/PackageInfo.helper.js');
+interface DatabaseLike {
+  createCollection(name: string): Promise<CollectionLike>;
+}
+
+interface AxioDBInstance {
+  createDB(name: string): Promise<DatabaseLike>;
+}
+
+interface AxioDBModule {
+  AxioDB: new (options: { HTTP: boolean; RootName: string; CustomPath: string }) => AxioDBInstance;
+}
+
+interface AxioDBPackageInfo {
+  name: string;
+  version: string;
+  author: string;
+  license: string;
+}
+
+interface PackageInfoModule {
+  getAxioDBPackageInfo(moduleDirectory?: string, workingDirectory?: string): Promise<AxioDBPackageInfo>;
+}
+
+interface RequestOptions {
+  body?: unknown;
+  cookie?: string;
+}
+
+interface ApiServiceEntry {
+  name: string;
+  running: boolean;
+}
+
+interface ApiBody {
+  statusCode: number;
+  status?: boolean;
+  message?: string;
+  data?: {
+    username?: string;
+    mustChangePassword?: boolean;
+    ListOfDatabases?: string[];
+    CurrentPath?: string;
+    AllDatabasesPaths?: string[];
+    AllCollectionsPaths?: string[];
+    CollectionSizeMap?: Array<{ folderPath?: string }>;
+    collectionMetaStatus?: Array<{ path?: string }>;
+    total?: number;
+    documentId?: string;
+    documents?: Array<{ name?: string; _score?: number; status?: string }>;
+    data?: {
+      documents: Array<{ status?: string }>;
+    };
+    storageInfo?: {
+      machine: number;
+      total: number;
+      matrixUnit: string;
+    };
+    Package_Name?: string;
+    AxioDB_Version?: string;
+    Author_Name?: string;
+    License?: string;
+    process?: unknown;
+    memory?: unknown;
+    services?: ApiServiceEntry[];
+    instance?: {
+      version?: string;
+      path?: string;
+    };
+    transactionId?: string;
+  };
+}
+
+interface HttpResponse {
+  status: number;
+  body: ApiBody;
+  sid: string | null;
+}
+
+interface RawHttpResponse {
+  status: number;
+  body: ApiBody | string;
+}
+
+interface HttpRouterLike {
+  post(routePath: string, handler: (req: unknown, reply: { status(code: number): { send(body: unknown): void } }) => Promise<void>): void;
+}
+
+interface HttpServerHelperLike {
+  server: http.Server;
+  listen(port: number, host?: string): Promise<void>;
+  close(): Promise<void>;
+}
+
+const { AxioDB } = require('../../../axiodb.js') as AxioDBModule;
+const { getAxioDBPackageInfo } = require('../../../lib/Helper/PackageInfo.helper.js') as PackageInfoModule;
 
 const PORT = 27018;
 
-function request(method, urlPath, { body, cookie } = {}) {
+function getDefaultOrModule<T>(mod: unknown): T {
+  if (typeof mod === 'object' && mod !== null && 'default' in mod) {
+    return (mod as { default: T }).default;
+  }
+  return mod as T;
+}
+
+function request(method: string, urlPath: string, { body, cookie }: RequestOptions = {}): Promise<HttpResponse> {
   return new Promise((resolve, reject) => {
-    const headers = {};
+    const headers: http.OutgoingHttpHeaders = {};
     if (cookie) headers['Cookie'] = cookie;
-    let payload;
+    let payload: string | undefined;
     if (body !== undefined) {
       payload = JSON.stringify(body);
       headers['Content-Type'] = 'application/json';
@@ -31,18 +133,22 @@ function request(method, urlPath, { body, cookie } = {}) {
       method,
       headers,
     }, (res) => {
-      const chunks = [];
-      res.on('data', (c) => chunks.push(c));
+      const chunks: Buffer[] = [];
+      res.on('data', (c: Buffer) => chunks.push(c));
       res.on('end', () => {
         const raw = Buffer.concat(chunks).toString();
-        let parsed;
-        try { parsed = JSON.parse(raw); } catch { parsed = raw; }
+        let parsed: ApiBody;
+        try {
+          parsed = JSON.parse(raw) as ApiBody;
+        } catch {
+          parsed = raw as unknown as ApiBody;
+        }
         const setCookie = res.headers['set-cookie'];
         const cookieHeader = setCookie
           ? setCookie.find((c) => c.startsWith('axiodb_session='))
           : null;
         const sid = cookieHeader ? cookieHeader.split(';')[0] : null;
-        resolve({ status: res.statusCode, body: parsed, sid });
+        resolve({ status: res.statusCode ?? 0, body: parsed, sid });
       });
     });
     req.on('error', reject);
@@ -52,6 +158,13 @@ function request(method, urlPath, { body, cookie } = {}) {
 }
 
 class HTTPAPITests extends TestRunner {
+  private testDir: string;
+  private dbInstance: AxioDBInstance | null;
+  private db: DatabaseLike | null;
+  private collection: CollectionLike | null;
+  private cookie: string | null;
+  private documentIds: string[];
+
   constructor() {
     super('HTTP API Test Suite');
     this.testDir = './Test/TestHttpApi';
@@ -62,7 +175,7 @@ class HTTPAPITests extends TestRunner {
     this.documentIds = [];
   }
 
-  async setUp() {
+  async setUp(): Promise<void> {
     this.log('Setting up test environment...', 'info');
     if (fs.existsSync(this.testDir)) {
       fs.rmSync(this.testDir, { recursive: true, force: true });
@@ -85,7 +198,7 @@ class HTTPAPITests extends TestRunner {
   // The control server starts asynchronously, so a fixed sleep races it - on a
   // loaded CI runner 500ms is not always enough and every request then fails with
   // ECONNREFUSED. Poll the unauthenticated health endpoint until it answers.
-  async waitForServerReady(retries = 100, delayMs = 200) {
+  async waitForServerReady(retries = 100, delayMs = 200): Promise<void> {
     for (let i = 0; i < retries; i++) {
       try {
         const response = await request('GET', '/api/health');
@@ -93,12 +206,12 @@ class HTTPAPITests extends TestRunner {
       } catch {
         // server not listening yet
       }
-      await new Promise((r) => setTimeout(r, delayMs));
+      await new Promise<void>((r) => setTimeout(r, delayMs));
     }
     throw new Error('HTTP server did not become ready in time');
   }
 
-  async tearDown() {
+  async tearDown(): Promise<void> {
     this.log('Cleaning up...', 'info');
     if (fs.existsSync(this.testDir)) {
       fs.rmSync(this.testDir, { recursive: true, force: true });
@@ -106,15 +219,15 @@ class HTTPAPITests extends TestRunner {
     this.log('Cleanup complete', 'success');
   }
 
-  setCookie(sid) {
+  setCookie(sid: string | null): void {
     this.cookie = sid;
   }
 
-  cookieHeader() {
+  cookieHeader(): RequestOptions {
     return this.cookie ? { cookie: this.cookie } : {};
   }
 
-  async runTests() {
+  async runTests(): Promise<void> {
     await this.describe('Auth Endpoints', async () => {
       await this.test('POST /api/auth/login - valid credentials', async () => {
         const res = await request('POST', '/api/auth/login', {
@@ -146,8 +259,8 @@ class HTTPAPITests extends TestRunner {
       await this.test('GET /api/auth/me - returns current user with mustChangePassword', async () => {
         const res = await request('GET', '/api/auth/me', this.cookieHeader());
         assert.equal(res.body.statusCode, 200);
-        assert.equal(res.body.data.username, 'admin');
-        assert.equal(res.body.data.mustChangePassword, true);
+        assert.equal(res.body.data?.username, 'admin');
+        assert.equal(res.body.data?.mustChangePassword, true);
       });
 
       await this.test('GET /api/auth/me - no cookie returns 401', async () => {
@@ -167,7 +280,7 @@ class HTTPAPITests extends TestRunner {
       await this.test('GET /api/auth/me - mustChangePassword is now false', async () => {
         const res = await request('GET', '/api/auth/me', this.cookieHeader());
         assert.equal(res.body.statusCode, 200);
-        assert.equal(res.body.data.mustChangePassword, false);
+        assert.equal(res.body.data?.mustChangePassword, false);
       });
 
       await this.test('POST /api/auth/logout - clears session', async () => {
@@ -194,17 +307,17 @@ class HTTPAPITests extends TestRunner {
       await this.test('GET /api/db/databases - lists databases', async () => {
         const res = await request('GET', '/api/db/databases', this.cookieHeader());
         assert.equal(res.body.statusCode, 200);
-        assert.ok(Array.isArray(res.body.data.ListOfDatabases));
+        assert.ok(Array.isArray(res.body.data?.ListOfDatabases));
       });
 
       await this.test('GET /api/db/databases - does not leak host filesystem paths (SEC-10)', async () => {
         const res = await request('GET', '/api/db/databases', this.cookieHeader());
         assert.equal(res.body.statusCode, 200);
         const data = res.body.data;
-        if (data.CurrentPath) {
+        if (data?.CurrentPath) {
           assert.equal(path.isAbsolute(data.CurrentPath), false);
         }
-        if (Array.isArray(data.AllDatabasesPaths)) {
+        if (Array.isArray(data?.AllDatabasesPaths)) {
           for (const p of data.AllDatabasesPaths) {
             assert.equal(path.isAbsolute(p), false);
           }
@@ -233,7 +346,7 @@ class HTTPAPITests extends TestRunner {
           ...this.cookieHeader(),
         });
         assert.equal(res.body.statusCode, 403);
-        assert.ok(res.body.message.includes('reserved'));
+        assert.ok((res.body.message ?? '').includes('reserved'));
       });
 
       await this.test('POST /api/db/create-database - case-insensitive reserved db name returns 403 (SEC-11)', async () => {
@@ -242,7 +355,7 @@ class HTTPAPITests extends TestRunner {
           ...this.cookieHeader(),
         });
         assert.equal(res.body.statusCode, 403);
-        assert.ok(res.body.message.includes('reserved'));
+        assert.ok((res.body.message ?? '').includes('reserved'));
       });
 
       await this.test('DELETE /api/db/delete-database - deletes a database', async () => {
@@ -274,7 +387,7 @@ class HTTPAPITests extends TestRunner {
       await this.test('GET /api/operation/total/ - returns collection count', async () => {
         const res = await request('GET', '/api/operation/total/?dbName=TestDB&collectionName=Users', this.cookieHeader());
         assert.equal(res.body.statusCode, 200);
-        assert.equal(res.body.data.total, 3);
+        assert.equal(res.body.data?.total, 3);
       });
     });
 
@@ -289,22 +402,22 @@ class HTTPAPITests extends TestRunner {
         const res = await request('GET', '/api/collection/all/?databaseName=TestDB', this.cookieHeader());
         assert.equal(res.body.statusCode, 200);
         const data = res.body.data;
-        if (data.CurrentPath) {
+        if (data?.CurrentPath) {
           assert.equal(path.isAbsolute(data.CurrentPath), false);
         }
-        if (Array.isArray(data.AllCollectionsPaths)) {
+        if (Array.isArray(data?.AllCollectionsPaths)) {
           for (const p of data.AllCollectionsPaths) {
             assert.equal(path.isAbsolute(p), false);
           }
         }
-        if (Array.isArray(data.CollectionSizeMap)) {
+        if (Array.isArray(data?.CollectionSizeMap)) {
           for (const entry of data.CollectionSizeMap) {
             if (entry.folderPath) {
               assert.equal(path.isAbsolute(entry.folderPath), false);
             }
           }
         }
-        if (Array.isArray(data.collectionMetaStatus)) {
+        if (Array.isArray(data?.collectionMetaStatus)) {
           for (const meta of data.collectionMetaStatus) {
             if (meta.path) {
               assert.equal(path.isAbsolute(meta.path), false);
@@ -372,7 +485,7 @@ class HTTPAPITests extends TestRunner {
     });
 
     await this.describe('Document CRUD Endpoints', async () => {
-      let newDocId;
+      let newDocId: string | undefined;
 
       await this.test('POST /api/operation/create/ - inserts a document', async () => {
         const res = await request('POST', '/api/operation/create/?dbName=TestDB&collectionName=Users', {
@@ -380,8 +493,8 @@ class HTTPAPITests extends TestRunner {
           ...this.cookieHeader(),
         });
         assert.equal(res.body.statusCode, 201);
-        assert.exists(res.body.data.documentId);
-        newDocId = res.body.data.documentId;
+        assert.exists(res.body.data?.documentId);
+        newDocId = res.body.data?.documentId;
       });
 
       await this.test('GET /api/operation/all/by-id/ - fetches document by ID', async () => {
@@ -417,7 +530,7 @@ class HTTPAPITests extends TestRunner {
           ...this.cookieHeader(),
         });
         assert.equal(res.body.statusCode, 404);
-        assert.includes(res.body.message, 'does not exist');
+        assert.ok((res.body.message ?? '').includes('does not exist'), `Expected message to include "does not exist", got "${res.body.message ?? ''}"`);
 
         const fakePath = path.join(this.testDir, 'HttpApiTestDB', fakeDbName);
         assert.ok(!fs.existsSync(fakePath), 'Non-existent DB folder should NOT be created by read query');
@@ -429,7 +542,7 @@ class HTTPAPITests extends TestRunner {
           ...this.cookieHeader(),
         });
         assert.equal(res.body.statusCode, 404);
-        assert.includes(res.body.message, 'does not exist');
+        assert.ok((res.body.message ?? '').includes('does not exist'), `Expected message to include "does not exist", got "${res.body.message ?? ''}"`);
 
         const fakeColPath = path.join(this.testDir, 'HttpApiTestDB', 'TestDB', fakeColName);
         assert.ok(!fs.existsSync(fakeColPath), 'Non-existent collection folder should NOT be created by read query');
@@ -636,10 +749,10 @@ class HTTPAPITests extends TestRunner {
           ...this.cookieHeader(),
         });
         assert.equal(res.body.statusCode, 200);
-        assert.ok(Array.isArray(res.body.data.documents));
-        assert.equal(res.body.data.documents.length, 1);
-        assert.equal(res.body.data.documents[0].name, 'ItemA');
-        assert.ok(typeof res.body.data.documents[0]._score === 'number');
+        assert.ok(Array.isArray(res.body.data?.documents));
+        assert.equal(res.body.data?.documents?.length, 1);
+        assert.equal(res.body.data?.documents?.[0].name, 'ItemA');
+        assert.ok(typeof res.body.data?.documents?.[0]._score === 'number');
       });
 
       await this.test('POST /api/operation/vector-search/ - rejects invalid field or vector', async () => {
@@ -662,10 +775,10 @@ class HTTPAPITests extends TestRunner {
         const res = await request('GET', '/api/dashboard-stats', this.cookieHeader());
         assert.equal(res.body.statusCode, 200);
         assert.exists(res.body.data);
-        assert.exists(res.body.data.storageInfo);
-        assert.equal(typeof res.body.data.storageInfo.machine, 'number');
-        assert.equal(typeof res.body.data.storageInfo.total, 'number');
-        assert.equal(res.body.data.storageInfo.matrixUnit, 'MB');
+        assert.exists(res.body.data?.storageInfo);
+        assert.equal(typeof res.body.data?.storageInfo?.machine, 'number');
+        assert.equal(typeof res.body.data?.storageInfo?.total, 'number');
+        assert.equal(res.body.data?.storageInfo?.matrixUnit, 'MB');
       });
     });
 
@@ -690,11 +803,11 @@ class HTTPAPITests extends TestRunner {
       await this.test('GET /api/info - returns server info', async () => {
         const res = await request('GET', '/api/info', this.cookieHeader());
         assert.equal(res.body.statusCode, 200);
-        const packageInfo = JSON.parse(fs.readFileSync('package.json', 'utf8'));
-        assert.equal(res.body.data.Package_Name, packageInfo.name);
-        assert.equal(res.body.data.AxioDB_Version, packageInfo.version);
-        assert.equal(res.body.data.Author_Name, packageInfo.author);
-        assert.equal(res.body.data.License, packageInfo.license);
+        const packageInfo = JSON.parse(fs.readFileSync('package.json', 'utf8')) as AxioDBPackageInfo;
+        assert.equal(res.body.data?.Package_Name, packageInfo.name);
+        assert.equal(res.body.data?.AxioDB_Version, packageInfo.version);
+        assert.equal(res.body.data?.Author_Name, packageInfo.author);
+        assert.equal(res.body.data?.License, packageInfo.license);
       });
 
       await this.test('Package lookup supports the installed Go CLI dependency layout', async () => {
@@ -756,10 +869,10 @@ class HTTPAPITests extends TestRunner {
 
         const cwdRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'axiodb-package-cwd-'));
         try {
-          const workingDirectory = path.join(cwdRoot, 'runtime');
-          fs.mkdirSync(workingDirectory);
-          fs.writeFileSync(path.join(workingDirectory, 'package.json'), JSON.stringify({ name: 'axiodb', version: '28.58.4' }));
-          const info = await getAxioDBPackageInfo(path.join(cwdRoot, 'other', 'lib', 'Helper'), workingDirectory);
+          const cwdWorkingDirectory = path.join(cwdRoot, 'runtime');
+          fs.mkdirSync(cwdWorkingDirectory);
+          fs.writeFileSync(path.join(cwdWorkingDirectory, 'package.json'), JSON.stringify({ name: 'axiodb', version: '28.58.4' }));
+          const info = await getAxioDBPackageInfo(path.join(cwdRoot, 'other', 'lib', 'Helper'), cwdWorkingDirectory);
           assert.equal(info.version, '28.58.4');
         } finally {
           fs.rmSync(cwdRoot, { recursive: true, force: true });
@@ -792,22 +905,22 @@ class HTTPAPITests extends TestRunner {
       await this.test('GET /api/system - returns system details', async () => {
         const res = await request('GET', '/api/system', this.cookieHeader());
         assert.equal(res.body.statusCode, 200);
-        assert.exists(res.body.data.process);
-        assert.exists(res.body.data.memory);
-        assert.exists(res.body.data.services);
-        const packageInfo = JSON.parse(fs.readFileSync('package.json', 'utf8'));
-        assert.equal(res.body.data.instance.version, packageInfo.version);
-        const tcpService = res.body.data.services.find((s) => s.name === 'TCP Server');
+        assert.exists(res.body.data?.process);
+        assert.exists(res.body.data?.memory);
+        assert.exists(res.body.data?.services);
+        const packageInfo = JSON.parse(fs.readFileSync('package.json', 'utf8')) as AxioDBPackageInfo;
+        assert.equal(res.body.data?.instance?.version, packageInfo.version);
+        const tcpService = (res.body.data?.services ?? []).find((s) => s.name === 'TCP Server');
         assert.exists(tcpService);
-        assert.equal(tcpService.running, false);
+        assert.equal(tcpService?.running, false);
       });
 
       await this.test('GET /api/system - does not leak host filesystem path in instance (SEC-10)', async () => {
         const res = await request('GET', '/api/system', this.cookieHeader());
         assert.equal(res.body.statusCode, 200);
-        const inst = res.body.data.instance;
+        const inst = res.body.data?.instance;
         assert.exists(inst);
-        if (inst.path) {
+        if (inst?.path) {
           assert.equal(path.isAbsolute(inst.path), false);
         }
       });
@@ -868,7 +981,7 @@ class HTTPAPITests extends TestRunner {
           ...this.cookieHeader(),
         });
         assert.equal(res.body.statusCode, 200);
-        assert.exists(res.body.data.transactionId);
+        assert.exists(res.body.data?.transactionId);
       });
 
       await this.test('Transaction lifecycle: begin, insert, savepoint, rollback-to-savepoint, commit', async () => {
@@ -877,7 +990,7 @@ class HTTPAPITests extends TestRunner {
           ...this.cookieHeader(),
         });
         assert.equal(beginRes.body.statusCode, 200);
-        const txnId = beginRes.body.data.transactionId;
+        const txnId = beginRes.body.data?.transactionId;
 
         const ins1 = await request('POST', '/api/transaction/insert', {
           body: { transactionId: txnId, document: { name: 'TxUser1', email: 'tx1@test.com' } },
@@ -914,14 +1027,14 @@ class HTTPAPITests extends TestRunner {
           ...this.cookieHeader(),
         });
         assert.equal(query1.body.statusCode, 200);
-        assert.isAbove(query1.body.data.data.documents.length, 0);
+        assert.isAbove(query1.body.data?.data?.documents.length ?? 0, 0);
 
         const query2 = await request('POST', '/api/operation/all/by-query/?dbName=TestDB&collectionName=Users&page=1', {
           body: { query: { email: 'tx2@test.com' } },
           ...this.cookieHeader(),
         });
         assert.equal(query2.body.statusCode, 200);
-        assert.equal(query2.body.data.data.documents.length, 0);
+        assert.equal(query2.body.data?.data?.documents.length, 0);
       });
 
       await this.test('Transaction rollback discards buffered operations', async () => {
@@ -929,7 +1042,7 @@ class HTTPAPITests extends TestRunner {
           body: { dbName: 'TestDB', collectionName: 'Users' },
           ...this.cookieHeader(),
         });
-        const txnId = beginRes.body.data.transactionId;
+        const txnId = beginRes.body.data?.transactionId;
 
         const ins = await request('POST', '/api/transaction/insert', {
           body: { transactionId: txnId, document: { name: 'DiscardMe', email: 'discard@test.com' } },
@@ -948,7 +1061,7 @@ class HTTPAPITests extends TestRunner {
           ...this.cookieHeader(),
         });
         assert.equal(query.body.statusCode, 200);
-        assert.equal(query.body.data.data.documents.length, 0);
+        assert.equal(query.body.data?.data?.documents.length, 0);
       });
 
       await this.test('Transaction update and delete operations in transaction', async () => {
@@ -962,7 +1075,7 @@ class HTTPAPITests extends TestRunner {
           body: { dbName: 'TestDB', collectionName: 'Users' },
           ...this.cookieHeader(),
         });
-        const txnId = beginRes.body.data.transactionId;
+        const txnId = beginRes.body.data?.transactionId;
 
         const updRes = await request('POST', '/api/transaction/update', {
           body: {
@@ -985,13 +1098,13 @@ class HTTPAPITests extends TestRunner {
           ...this.cookieHeader(),
         });
         assert.equal(queryUpdated.body.statusCode, 200);
-        assert.equal(queryUpdated.body.data.data.documents[0].status, 'verified');
+        assert.equal(queryUpdated.body.data?.data?.documents[0].status, 'verified');
 
         const beginRes2 = await request('POST', '/api/transaction/begin', {
           body: { dbName: 'TestDB', collectionName: 'Users' },
           ...this.cookieHeader(),
         });
-        const txnId2 = beginRes2.body.data.transactionId;
+        const txnId2 = beginRes2.body.data?.transactionId;
 
         const delRes = await request('POST', '/api/transaction/delete', {
           body: {
@@ -1013,7 +1126,7 @@ class HTTPAPITests extends TestRunner {
           ...this.cookieHeader(),
         });
         assert.equal(queryDeleted.body.statusCode, 200);
-        assert.equal(queryDeleted.body.data.data.documents.length, 0);
+        assert.equal(queryDeleted.body.data?.data?.documents.length, 0);
       });
 
       await this.test('Operations on non-existent or completed transaction return 404', async () => {
@@ -1029,8 +1142,9 @@ class HTTPAPITests extends TestRunner {
       await this.test('GET / returns welcome message and GUI install instructions', async () => {
         const res = await request('GET', '/');
         assert.equal(res.status, 200);
-        assert.ok(typeof res.body === 'string' && res.body.includes('Welcome to AxioDB'));
-        assert.ok(res.body.includes('CHOICE=2 bash'));
+        const bodyText = res.body as unknown as string;
+        assert.ok(typeof bodyText === 'string' && bodyText.includes('Welcome to AxioDB'));
+        assert.ok(bodyText.includes('CHOICE=2 bash'));
       });
       await this.test('Non-existent non-API path returns 404', async () => {
         const res = await request('GET', '/nested/unknown.html');
@@ -1040,8 +1154,12 @@ class HTTPAPITests extends TestRunner {
 
     await this.describe('Error handling', async () => {
       await this.test('POST /api/operation/create/ - oversized body returns 413 Payload Too Large (SEC-24)', async () => {
-        const HttpServerHelper = require('../../../lib/Helper/http/HttpServer.helper').default || require('../../../lib/Helper/http/HttpServer.helper');
-        const HttpRouter = require('../../../lib/Helper/http/HttpRouter.helper').default || require('../../../lib/Helper/http/HttpRouter.helper');
+        const HttpServerHelper = getDefaultOrModule<new (router: HttpRouterLike, options?: { bodyLimit?: number }) => HttpServerHelperLike>(
+          require('../../../lib/Helper/http/HttpServer.helper')
+        );
+        const HttpRouter = getDefaultOrModule<new () => HttpRouterLike>(
+          require('../../../lib/Helper/http/HttpRouter.helper')
+        );
 
         const router = new HttpRouter();
         router.post('/api/operation/create/', async (_req, reply) => {
@@ -1050,10 +1168,11 @@ class HTTPAPITests extends TestRunner {
 
         const testServer = new HttpServerHelper(router, { bodyLimit: 128 });
         await testServer.listen(0, '127.0.0.1');
-        const testPort = testServer.server.address().port;
+        const address = testServer.server.address();
+        const testPort = typeof address === 'object' && address !== null ? address.port : 0;
 
         try {
-          const res = await new Promise((resolve, reject) => {
+          const res = await new Promise<RawHttpResponse>((resolve, reject) => {
             const req = http.request({
               hostname: '127.0.0.1',
               port: testPort,
@@ -1063,13 +1182,17 @@ class HTTPAPITests extends TestRunner {
                 'Content-Type': 'application/json',
               },
             }, (response) => {
-              const chunks = [];
-              response.on('data', (c) => chunks.push(c));
+              const chunks: Buffer[] = [];
+              response.on('data', (c: Buffer) => chunks.push(c));
               response.on('end', () => {
                 const raw = Buffer.concat(chunks).toString();
-                let parsed;
-                try { parsed = JSON.parse(raw); } catch { parsed = raw; }
-                resolve({ status: response.statusCode, body: parsed });
+                let parsed: ApiBody | string;
+                try {
+                  parsed = JSON.parse(raw) as ApiBody;
+                } catch {
+                  parsed = raw;
+                }
+                resolve({ status: response.statusCode ?? 0, body: parsed });
               });
             });
             req.on('error', reject);
@@ -1078,9 +1201,10 @@ class HTTPAPITests extends TestRunner {
           });
 
           assert.equal(res.status, 413);
-          assert.equal(res.body.statusCode, 413);
-          assert.equal(res.body.status, false);
-          assert.ok(typeof res.body.message === 'string' && res.body.message.includes('Payload Too Large'));
+          const body = res.body as ApiBody;
+          assert.equal(body.statusCode, 413);
+          assert.equal(body.status, false);
+          assert.ok(typeof body.message === 'string' && body.message.includes('Payload Too Large'));
         } finally {
           await testServer.close();
         }
@@ -1115,4 +1239,4 @@ class HTTPAPITests extends TestRunner {
   }
 }
 
-module.exports = HTTPAPITests;
+export = HTTPAPITests;

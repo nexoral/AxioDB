@@ -1,52 +1,110 @@
-/* eslint-disable no-undef */
-/* eslint-disable @typescript-eslint/no-require-imports */
+import Module = require('module');
+import * as http from 'http';
+import * as path from 'path';
+import * as fs from 'fs';
 
-const Module = require('module');
-const http = require('http');
-const path = require('path');
-const fs = require('fs');
-const TestRunner = require('../helpers/TestRunner');
-const { assert } = require('../helpers/assertions');
-const { AxioDB } = require('../../../axiodb.js');
+import TestRunner = require('../helpers/TestRunner');
+import { assert } from '../helpers/assertions';
+import { AxioDB } from '../../../axiodb.js';
+import type { AxioDB as LibAxioDB } from '../../../lib/Services/Indexation.operation';
+import { buildMcpTools, type RegisteredTool } from '../../../lib/Helper/mcp/McpTools.helper.js';
+import AuthSeeder from '../../../lib/Services/Auth/AuthSeeder.service';
 
-const { buildMcpTools } = require('../../../lib/Helper/mcp/McpTools.helper.js');
+interface McpResponsePayload {
+  statusCode: number;
+  message?: string;
+  executionTime?: unknown;
+  executionTimeMs?: unknown;
+  data?: {
+    sessionId?: string;
+    exists?: boolean;
+    transactionId?: string;
+    total?: number;
+    status?: string;
+    mustChangePassword?: boolean;
+    documents?: Record<string, unknown>[];
+    data?: {
+      documents?: Record<string, unknown>[];
+    };
+  };
+}
+
+interface JsonRpcContent {
+  text: string;
+}
+
+interface JsonRpcResponse {
+  result: {
+    content: JsonRpcContent[];
+    isError?: boolean;
+    serverInfo?: {
+      name: string;
+    };
+    protocolVersion?: string;
+    tools?: Array<{ name: string }>;
+  };
+}
+
+interface HealthResponse {
+  service: string;
+  port: number;
+}
+
+interface HttpRawResponse {
+  statusCode: number | undefined;
+  body: {
+    error: {
+      message: string;
+    };
+  };
+}
+
+function asLibAxioDB(instance: AxioDB): LibAxioDB {
+  return instance as unknown as LibAxioDB;
+}
+
+function getDocuments(payload: McpResponsePayload): Record<string, unknown>[] {
+  return payload.data?.documents ?? payload.data?.data?.documents ?? [];
+}
 
 class McpFunctionalTests extends TestRunner {
+  private readonly testDir = './Test/TestMcpFunctional';
+  private db: AxioDB | null = null;
+  private handlers = new Map<string, RegisteredTool['handler']>();
+
   constructor() {
     super('MCP Functional Test Suite');
-    this.testDir = './Test/TestMcpFunctional';
-    this.db = null;
-    this.handlers = new Map();
   }
 
-  async setUp() {
+  async setUp(): Promise<void> {
+    void Module;
+    void path;
     if (fs.existsSync(this.testDir)) fs.rmSync(this.testDir, { recursive: true, force: true });
     this.db = new AxioDB({ MCP: true, RootName: 'McpFunctionalTestDB', CustomPath: this.testDir, AdminPassword: 'admin' });
     await this.db.createDB('InitDB');
-    const AuthSeeder = require('../../../lib/Services/Auth/AuthSeeder.service').default;
-    await new AuthSeeder(this.db, 'admin').seedIfNeeded();
+    await new AuthSeeder(asLibAxioDB(this.db), 'admin').seedIfNeeded();
 
-    const nativeTools = buildMcpTools(this.db);
+    const nativeTools = buildMcpTools(asLibAxioDB(this.db));
     for (const [name, tool] of nativeTools) {
       this.handlers.set(name, tool.handler);
     }
   }
 
-  async tearDown() {
+  async tearDown(): Promise<void> {
     if (this.db) {
       await this.db.stopMCPServer();
     }
     if (fs.existsSync(this.testDir)) fs.rmSync(this.testDir, { recursive: true, force: true });
   }
 
-  async call(name, args) {
+  private async call(name: string, args: Record<string, unknown>): Promise<McpResponsePayload> {
     const handler = this.handlers.get(name);
     if (!handler) throw new Error(`MCP tool was not registered: ${name}`);
     const result = await handler(args);
-    return JSON.parse(result.content[0].text);
+    return JSON.parse(result.content[0].text) as McpResponsePayload;
   }
 
-  async runTests() {
+  async runTests(): Promise<void> {
     await this.test('Registers all MCP tool families, including transactions', async () => {
       assert.equal(this.handlers.size, 46);
       assert.ok(this.handlers.has('axiodb_login'));
@@ -58,26 +116,26 @@ class McpFunctionalTests extends TestRunner {
     });
 
     const login = await this.call('axiodb_login', { username: 'admin', password: 'admin' });
-    const sessionId = login.data.sessionId;
+    const sessionId = login.data?.sessionId ?? '';
 
     await this.test('Executes MCP database, collection, document, index, and aggregate handlers', async () => {
       assert.equal((await this.call('axiodb_create_database', { sessionId, name: 'McpDB' })).statusCode, 201);
       assert.equal((await this.call('axiodb_create_collection', { sessionId, dbName: 'McpDB', collectionName: 'items' })).statusCode, 201);
-      assert.equal((await this.call('axiodb_database_exists', { sessionId, name: 'McpDB' })).data.exists, true);
-      assert.equal((await this.call('axiodb_collection_exists', { sessionId, dbName: 'McpDB', collectionName: 'items' })).data.exists, true);
+      assert.equal((await this.call('axiodb_database_exists', { sessionId, name: 'McpDB' })).data?.exists, true);
+      assert.equal((await this.call('axiodb_collection_exists', { sessionId, dbName: 'McpDB', collectionName: 'items' })).data?.exists, true);
       assert.equal((await this.call('axiodb_get_instance_info', { sessionId })).statusCode, 200);
       assert.equal((await this.call('axiodb_get_collection_info', { sessionId, databaseName: 'McpDB' })).statusCode, 200);
       assert.equal((await this.call('axiodb_insert_document', { sessionId, dbName: 'McpDB', collectionName: 'items', document: { category: 'a', value: 2 } })).statusCode, 201);
       assert.equal((await this.call('axiodb_insert_many_documents', { sessionId, dbName: 'McpDB', collectionName: 'items', documents: [{ category: 'b', value: 3 }, { category: 'a', value: 4 }] })).statusCode, 201);
       const query = await this.call('axiodb_query_documents', { sessionId, dbName: 'McpDB', collectionName: 'items', query: { category: 'a' } });
       assert.equal(query.statusCode, 200);
-      const documents = query.data.documents ?? query.data.data?.documents;
+      const documents = getDocuments(query);
       assert.equal(documents.length, 2);
       assert.equal((await this.call('axiodb_create_index', { sessionId, dbName: 'McpDB', collectionName: 'items', fieldNames: ['category'] })).statusCode, 201);
       assert.equal((await this.call('axiodb_list_indexes', { sessionId, dbName: 'McpDB', collectionName: 'items' })).statusCode, 200);
       const hinted = await this.call('axiodb_query_documents', { sessionId, dbName: 'McpDB', collectionName: 'items', query: { category: 'a' }, hint: 'category' });
       assert.equal(hinted.statusCode, 200);
-      const ids = documents.map((document) => document.documentId);
+      const ids = documents.map((document) => String(document.documentId));
       assert.equal((await this.call('axiodb_find_documents_by_ids', { sessionId, dbName: 'McpDB', collectionName: 'items', ids })).statusCode, 200);
       assert.equal((await this.call('axiodb_update_document', { sessionId, dbName: 'McpDB', collectionName: 'items', documentId: ids[0], update: { value: 20 } })).statusCode, 200);
       assert.equal((await this.call('axiodb_delete_document', { sessionId, dbName: 'McpDB', collectionName: 'items', documentId: ids[1] })).statusCode, 200);
@@ -87,7 +145,7 @@ class McpFunctionalTests extends TestRunner {
 
     await this.test('Executes MCP transaction handlers and rolls back buffered work', async () => {
       const begin = await this.call('axiodb_begin_transaction', { sessionId, dbName: 'McpDB', collectionName: 'items' });
-      const transactionId = begin.data.transactionId;
+      const transactionId = begin.data?.transactionId ?? '';
       assert.equal((await this.call('axiodb_transaction_insert', { sessionId, transactionId, document: { category: 'rollback' } })).statusCode, 200);
       assert.equal((await this.call('axiodb_transaction_savepoint', { sessionId, transactionId, savepointName: 'before-update' })).statusCode, 200);
       assert.equal((await this.call('axiodb_transaction_update', { sessionId, transactionId, query: { category: 'a' }, update: { staged: true } })).statusCode, 200);
@@ -96,12 +154,12 @@ class McpFunctionalTests extends TestRunner {
       assert.equal((await this.call('axiodb_transaction_delete', { sessionId, transactionId, query: { category: 'missing' } })).statusCode, 200);
       assert.equal((await this.call('axiodb_rollback_transaction', { sessionId, transactionId })).statusCode, 200);
       const count = await this.call('axiodb_total_documents', { sessionId, dbName: 'McpDB', collectionName: 'items' });
-      assert.equal(count.data.total, 2);
+      assert.equal(count.data?.total, 2);
     });
 
     await this.test('Calling axiodb_logout rolls back any pending transaction belonging to that session (SEC-32)', async () => {
       const loginRes = await this.call('axiodb_login', { username: 'admin', password: 'admin' });
-      const testSessionId = loginRes.data.sessionId;
+      const testSessionId = loginRes.data?.sessionId ?? '';
 
       const begin = await this.call('axiodb_begin_transaction', {
         sessionId: testSessionId,
@@ -109,7 +167,7 @@ class McpFunctionalTests extends TestRunner {
         collectionName: 'items',
       });
       assert.equal(begin.statusCode, 200);
-      const txId = begin.data.transactionId;
+      const txId = begin.data?.transactionId ?? '';
 
       const insertRes = await this.call('axiodb_transaction_insert', {
         sessionId: testSessionId,
@@ -131,7 +189,7 @@ class McpFunctionalTests extends TestRunner {
 
       // Attempting to commit with a new active session should fail (404 - transaction rolled back & deleted)
       const newLogin = await this.call('axiodb_login', { username: 'admin', password: 'admin' });
-      const verifySessionId = newLogin.data.sessionId;
+      const verifySessionId = newLogin.data?.sessionId ?? '';
       const commitWithNewSession = await this.call('axiodb_commit_transaction', {
         sessionId: verifySessionId,
         transactionId: txId,
@@ -146,23 +204,24 @@ class McpFunctionalTests extends TestRunner {
         query: { category: 'logout-abort' },
       });
       assert.equal(queryRes.statusCode, 200);
-      const docs = queryRes.data.documents ?? queryRes.data.data?.documents ?? [];
+      const docs = getDocuments(queryRes);
       assert.equal(docs.length, 0);
 
       await this.call('axiodb_logout', { sessionId: verifySessionId });
     });
 
     await this.test('Idle MCP transaction sweep automatically rolls back abandoned transactions (SEC-32)', async () => {
-      const fastSweepTools = buildMcpTools(this.db, { idleTimeoutMs: 50, sweepIntervalMs: 25 });
-      const fastCall = async (name, args) => {
+      if (!this.db) throw new Error('DB not initialized');
+      const fastSweepTools = buildMcpTools(asLibAxioDB(this.db), { idleTimeoutMs: 50, sweepIntervalMs: 25 });
+      const fastCall = async (name: string, args: Record<string, unknown>): Promise<McpResponsePayload> => {
         const handler = fastSweepTools.get(name)?.handler;
         if (!handler) throw new Error(`MCP tool not found: ${name}`);
         const result = await handler(args);
-        return JSON.parse(result.content[0].text);
+        return JSON.parse(result.content[0].text) as McpResponsePayload;
       };
 
       const loginRes = await fastCall('axiodb_login', { username: 'admin', password: 'admin' });
-      const sweepSessionId = loginRes.data.sessionId;
+      const sweepSessionId = loginRes.data?.sessionId ?? '';
 
       const beginRes = await fastCall('axiodb_begin_transaction', {
         sessionId: sweepSessionId,
@@ -170,7 +229,7 @@ class McpFunctionalTests extends TestRunner {
         collectionName: 'items',
       });
       assert.equal(beginRes.statusCode, 200);
-      const txId = beginRes.data.transactionId;
+      const txId = beginRes.data?.transactionId ?? '';
 
       await fastCall('axiodb_transaction_insert', {
         sessionId: sweepSessionId,
@@ -179,7 +238,7 @@ class McpFunctionalTests extends TestRunner {
       });
 
       // Wait for idle sweep interval to run and roll back the expired transaction
-      await new Promise((resolve) => setTimeout(resolve, 120));
+      await new Promise<void>((resolve) => setTimeout(resolve, 120));
 
       const commitRes = await fastCall('axiodb_commit_transaction', {
         sessionId: sweepSessionId,
@@ -195,7 +254,7 @@ class McpFunctionalTests extends TestRunner {
         query: { category: 'idle-abort' },
       });
       assert.equal(queryRes.statusCode, 200);
-      const docs = queryRes.data.documents ?? queryRes.data.data?.documents ?? [];
+      const docs = getDocuments(queryRes);
       assert.equal(docs.length, 0);
 
       if (typeof fastSweepTools.stopCleanupSweep === 'function') {
@@ -224,7 +283,7 @@ class McpFunctionalTests extends TestRunner {
       assert.equal((await this.call('axiodb_list_roles', { sessionId })).statusCode, 200);
       assert.equal((await this.call('axiodb_list_permissions', { sessionId })).statusCode, 200);
       assert.equal((await this.call('axiodb_get_dashboard_stats', { sessionId })).statusCode, 200);
-      assert.equal((await this.call('axiodb_health', { sessionId })).data.status, 'ok');
+      assert.equal((await this.call('axiodb_health', { sessionId })).data?.status, 'ok');
       assert.equal((await this.call('axiodb_create_role', { sessionId, roleName: 'McpTempRole', permissions: ['document:view'] })).statusCode, 201);
       assert.equal((await this.call('axiodb_create_user', { sessionId, username: 'mcp-temp-user', password: 'temp1234', role: 'McpTempRole' })).statusCode, 201);
       assert.equal((await this.call('axiodb_update_user_role', { sessionId, username: 'mcp-temp-user', role: 'View' })).statusCode, 200);
@@ -239,7 +298,7 @@ class McpFunctionalTests extends TestRunner {
     await this.test('axiodb_vector_search handler: scores, ranks, filters, and supports hybrid search', async () => {
       // Re-login — previous session may have been logged out in earlier test
       const vsLogin = await this.call('axiodb_login', { username: 'admin', password: 'admin' });
-      const vsSession = vsLogin.data.sessionId;
+      const vsSession = vsLogin.data?.sessionId ?? '';
 
       // Create a dedicated collection for vector search
       await this.call('axiodb_create_collection', { sessionId: vsSession, dbName: 'McpDB', collectionName: 'vectors' });
@@ -261,10 +320,10 @@ class McpFunctionalTests extends TestRunner {
         options: { topK: 3 },
       });
       assert.equal(basicRes.statusCode, 200);
-      const basicDocs = basicRes.data.documents;
+      const basicDocs = basicRes.data?.documents ?? [];
       assert.equal(basicDocs.length, 3);
       assert.equal(basicDocs[0].title, 'VecA');
-      assert.ok(Math.abs(basicDocs[0]._score - 1.0) < 0.001, 'VecA cosine score should be ~1.0');
+      assert.ok(Math.abs(Number(basicDocs[0]._score) - 1.0) < 0.001, 'VecA cosine score should be ~1.0');
       assert.equal(basicDocs[1].title, 'VecB');
       assert.ok(typeof basicDocs[1]._score === 'number', '_score must be a number');
 
@@ -278,8 +337,9 @@ class McpFunctionalTests extends TestRunner {
         options: { topK: 10 },
       });
       assert.equal(allRes.statusCode, 200);
-      assert.equal(allRes.data.documents.length, 3);
-      const titles = allRes.data.documents.map((d) => d.title);
+      const allDocs = allRes.data?.documents ?? [];
+      assert.equal(allDocs.length, 3);
+      const titles = allDocs.map((d) => String(d.title));
       assert.ok(!titles.includes('NoVec'),  'doc with missing field must be skipped');
       assert.ok(!titles.includes('BadDim'), 'doc with wrong dimensions must be skipped');
 
@@ -293,8 +353,9 @@ class McpFunctionalTests extends TestRunner {
         options: { minScore: 0.9 },
       });
       assert.equal(minScoreRes.statusCode, 200);
-      assert.equal(minScoreRes.data.documents.length, 1);
-      assert.equal(minScoreRes.data.documents[0].title, 'VecA');
+      const minScoreDocs = minScoreRes.data?.documents ?? [];
+      assert.equal(minScoreDocs.length, 1);
+      assert.equal(minScoreDocs[0].title, 'VecA');
 
       // 4. Hybrid search — query filter (category: 'ai') + vector search excludes VecC (category 'web')
       const hybridRes = await this.call('axiodb_vector_search', {
@@ -307,9 +368,9 @@ class McpFunctionalTests extends TestRunner {
         query: { category: 'ai' },
       });
       assert.equal(hybridRes.statusCode, 200);
-      const hybridDocs = hybridRes.data.documents;
+      const hybridDocs = hybridRes.data?.documents ?? [];
       assert.equal(hybridDocs.length, 2);
-      assert.ok(!hybridDocs.map((d) => d.title).includes('VecC'), 'VecC (category: web) must be excluded by filter');
+      assert.ok(!hybridDocs.map((d) => String(d.title)).includes('VecC'), 'VecC (category: web) must be excluded by filter');
 
       // 5. Euclidean distance metric — VecA is [0,0,0] away from itself
       const eucRes = await this.call('axiodb_vector_search', {
@@ -321,8 +382,9 @@ class McpFunctionalTests extends TestRunner {
         options: { metric: 'euclidean', topK: 1 },
       });
       assert.equal(eucRes.statusCode, 200);
-      assert.equal(eucRes.data.documents[0].title, 'VecA');
-      assert.ok(Math.abs(eucRes.data.documents[0]._score - 0.0) < 0.001, 'Euclidean distance to identical vector must be ~0');
+      const eucDocs = eucRes.data?.documents ?? [];
+      assert.equal(eucDocs[0].title, 'VecA');
+      assert.ok(Math.abs(Number(eucDocs[0]._score) - 0.0) < 0.001, 'Euclidean distance to identical vector must be ~0');
 
       // 6. Dot product metric — VecA still ranks first
       const dotRes = await this.call('axiodb_vector_search', {
@@ -334,7 +396,7 @@ class McpFunctionalTests extends TestRunner {
         options: { metric: 'dot', topK: 1 },
       });
       assert.equal(dotRes.statusCode, 200);
-      assert.equal(dotRes.data.documents[0].title, 'VecA');
+      assert.equal((dotRes.data?.documents ?? [])[0].title, 'VecA');
 
       // 7. Validation errors — missing field returns 400
       const noFieldRes = await this.call('axiodb_vector_search', {
@@ -370,9 +432,9 @@ class McpFunctionalTests extends TestRunner {
           params: { name: 'axiodb_login', arguments: { username: 'admin', password: 'admin' } },
         }),
       });
-      const loginPayload = JSON.parse((await loginRes.json()).result.content[0].text);
+      const loginPayload = JSON.parse(((await loginRes.json()) as JsonRpcResponse).result.content[0].text) as McpResponsePayload;
       assert.equal(loginPayload.statusCode, 200);
-      const vsHttpSession = loginPayload.data.sessionId;
+      const vsHttpSession = loginPayload.data?.sessionId ?? '';
 
       // Create a fresh collection for this test
       const createColRes = await fetch('http://localhost:27020/mcp', {
@@ -384,7 +446,7 @@ class McpFunctionalTests extends TestRunner {
           params: { name: 'axiodb_create_collection', arguments: { sessionId: vsHttpSession, dbName: 'McpDB', collectionName: 'http_vectors' } },
         }),
       });
-      const createColPayload = JSON.parse((await createColRes.json()).result.content[0].text);
+      const createColPayload = JSON.parse(((await createColRes.json()) as JsonRpcResponse).result.content[0].text) as McpResponsePayload;
       assert.equal(createColPayload.statusCode, 201);
 
       // Insert two documents with embeddings
@@ -427,11 +489,11 @@ class McpFunctionalTests extends TestRunner {
           },
         }),
       });
-      const vsPayload = JSON.parse((await vsRes.json()).result.content[0].text);
+      const vsPayload = JSON.parse(((await vsRes.json()) as JsonRpcResponse).result.content[0].text) as McpResponsePayload;
       assert.equal(vsPayload.statusCode, 200);
-      const vsDocs = vsPayload.data.documents;
+      const vsDocs = vsPayload.data?.documents ?? [];
       assert.equal(vsDocs[0].name, 'Alpha');
-      assert.ok(Math.abs(vsDocs[0]._score - 1.0) < 0.001, 'Alpha cosine score must be ~1.0 over HTTP MCP');
+      assert.ok(Math.abs(Number(vsDocs[0]._score) - 1.0) < 0.001, 'Alpha cosine score must be ~1.0 over HTTP MCP');
 
       // Hybrid search — filter by tag 'x' so only Alpha qualifies
       const hybridRes = await fetch('http://localhost:27020/mcp', {
@@ -454,10 +516,11 @@ class McpFunctionalTests extends TestRunner {
           },
         }),
       });
-      const hybridPayload = JSON.parse((await hybridRes.json()).result.content[0].text);
+      const hybridPayload = JSON.parse(((await hybridRes.json()) as JsonRpcResponse).result.content[0].text) as McpResponsePayload;
       assert.equal(hybridPayload.statusCode, 200);
-      assert.equal(hybridPayload.data.documents.length, 1);
-      assert.equal(hybridPayload.data.documents[0].name, 'Alpha');
+      const hybridDocs = hybridPayload.data?.documents ?? [];
+      assert.equal(hybridDocs.length, 1);
+      assert.equal(hybridDocs[0].name, 'Alpha');
 
       await fetch('http://localhost:27020/mcp', {
         method: 'POST',
@@ -474,7 +537,7 @@ class McpFunctionalTests extends TestRunner {
       // 1. GET /mcp health/discovery
       const healthRes = await fetch('http://localhost:27020/mcp');
       assert.equal(healthRes.status, 200);
-      const healthJson = await healthRes.json();
+      const healthJson = (await healthRes.json()) as HealthResponse;
       assert.equal(healthJson.service, 'axiodb-mcp-server');
       assert.equal(healthJson.port, 27020);
 
@@ -484,8 +547,8 @@ class McpFunctionalTests extends TestRunner {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize' }),
       });
-      const initJson = await initRes.json();
-      assert.equal(initJson.result.serverInfo.name, 'axiodb-mcp-server');
+      const initJson = (await initRes.json()) as JsonRpcResponse;
+      assert.equal(initJson.result.serverInfo?.name, 'axiodb-mcp-server');
       assert.equal(initJson.result.protocolVersion, '2024-11-05');
       const mcpSessionId = initRes.headers.get('mcp-session-id');
       assert.ok(mcpSessionId);
@@ -493,7 +556,7 @@ class McpFunctionalTests extends TestRunner {
       // 2b. POST /mcp notifications/initialized (Codex / RMCP handshake) returns 202 Accepted
       const initNotifRes = await fetch('http://localhost:27020/mcp', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'mcp-session-id': mcpSessionId },
+        headers: { 'Content-Type': 'application/json', 'mcp-session-id': mcpSessionId ?? '' },
         body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }),
       });
       assert.equal(initNotifRes.status, 202);
@@ -506,21 +569,22 @@ class McpFunctionalTests extends TestRunner {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list' }),
       });
-      const listJson = await listRes.json();
+      const listJson = (await listRes.json()) as JsonRpcResponse;
+      const tools = listJson.result.tools ?? [];
       assert.ok(Array.isArray(listJson.result.tools));
-      assert.equal(listJson.result.tools.length, 46);
-      assert.ok(listJson.result.tools.some((t) => t.name === 'axiodb_login'));
-      assert.ok(listJson.result.tools.some((t) => t.name === 'axiodb_vector_search'));
-      assert.ok(listJson.result.tools.some((t) => t.name === 'axiodb_query_documents'));
-      assert.ok(listJson.result.tools.some((t) => t.name === 'axiodb_get_instance_info'));
-      assert.ok(listJson.result.tools.some((t) => t.name === 'axiodb_collection_exists'));
-      assert.ok(listJson.result.tools.some((t) => t.name === 'axiodb_get_collection_info'));
-      assert.ok(listJson.result.tools.some((t) => t.name === 'axiodb_find_documents_by_ids'));
-      assert.ok(listJson.result.tools.some((t) => t.name === 'axiodb_aggregate'));
-      assert.ok(listJson.result.tools.some((t) => t.name === 'axiodb_transaction_insert'));
-      assert.ok(listJson.result.tools.some((t) => t.name === 'axiodb_transaction_savepoint'));
-      assert.ok(listJson.result.tools.some((t) => t.name === 'axiodb_update_user_role'));
-      assert.ok(listJson.result.tools.some((t) => t.name === 'axiodb_list_permissions'));
+      assert.equal(tools.length, 46);
+      assert.ok(tools.some((t) => t.name === 'axiodb_login'));
+      assert.ok(tools.some((t) => t.name === 'axiodb_vector_search'));
+      assert.ok(tools.some((t) => t.name === 'axiodb_query_documents'));
+      assert.ok(tools.some((t) => t.name === 'axiodb_get_instance_info'));
+      assert.ok(tools.some((t) => t.name === 'axiodb_collection_exists'));
+      assert.ok(tools.some((t) => t.name === 'axiodb_get_collection_info'));
+      assert.ok(tools.some((t) => t.name === 'axiodb_find_documents_by_ids'));
+      assert.ok(tools.some((t) => t.name === 'axiodb_aggregate'));
+      assert.ok(tools.some((t) => t.name === 'axiodb_transaction_insert'));
+      assert.ok(tools.some((t) => t.name === 'axiodb_transaction_savepoint'));
+      assert.ok(tools.some((t) => t.name === 'axiodb_update_user_role'));
+      assert.ok(tools.some((t) => t.name === 'axiodb_list_permissions'));
 
       // 4. Call without sessionId tells AI agent to login first
       const noAuthRes = await fetch('http://localhost:27020/mcp', {
@@ -533,11 +597,11 @@ class McpFunctionalTests extends TestRunner {
           params: { name: 'axiodb_list_databases', arguments: {} },
         }),
       });
-      const noAuthJson = await noAuthRes.json();
+      const noAuthJson = (await noAuthRes.json()) as JsonRpcResponse;
       assert.equal(noAuthJson.result.isError, true);
-      const errPayload = JSON.parse(noAuthJson.result.content[0].text);
+      const errPayload = JSON.parse(noAuthJson.result.content[0].text) as McpResponsePayload;
       assert.equal(errPayload.statusCode, 401);
-      assert.ok(errPayload.message.includes('axiodb_login'));
+      assert.ok(errPayload.message?.includes('axiodb_login'));
 
       // 5. Call axiodb_login over native HTTP MCP
       const loginRes = await fetch('http://localhost:27020/mcp', {
@@ -550,13 +614,13 @@ class McpFunctionalTests extends TestRunner {
           params: { name: 'axiodb_login', arguments: { username: 'admin', password: 'admin' } },
         }),
       });
-      const loginJson = await loginRes.json();
-      const loginPayload = JSON.parse(loginJson.result.content[0].text);
+      const loginJson = (await loginRes.json()) as JsonRpcResponse;
+      const loginPayload = JSON.parse(loginJson.result.content[0].text) as McpResponsePayload;
       assert.equal(loginPayload.statusCode, 200);
-      assert.ok(loginPayload.data.sessionId);
+      assert.ok(loginPayload.data?.sessionId);
 
       // 6. If mustChangePassword is true, password change is enforced first
-      if (loginPayload.data.mustChangePassword) {
+      if (loginPayload.data?.mustChangePassword) {
         const blockedRes = await fetch('http://localhost:27020/mcp', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -567,8 +631,8 @@ class McpFunctionalTests extends TestRunner {
             params: { name: 'axiodb_list_databases', arguments: { sessionId: loginPayload.data.sessionId } },
           }),
         });
-        const blockedJson = await blockedRes.json();
-        const blockedPayload = JSON.parse(blockedJson.result.content[0].text);
+        const blockedJson = (await blockedRes.json()) as JsonRpcResponse;
+        const blockedPayload = JSON.parse(blockedJson.result.content[0].text) as McpResponsePayload;
         assert.equal(blockedPayload.statusCode, 403);
 
         const changeRes = await fetch('http://localhost:27020/mcp', {
@@ -588,8 +652,8 @@ class McpFunctionalTests extends TestRunner {
             },
           }),
         });
-        const changeJson = await changeRes.json();
-        const changePayload = JSON.parse(changeJson.result.content[0].text);
+        const changeJson = (await changeRes.json()) as JsonRpcResponse;
+        const changePayload = JSON.parse(changeJson.result.content[0].text) as McpResponsePayload;
         assert.equal(changePayload.statusCode, 200);
       }
 
@@ -601,11 +665,11 @@ class McpFunctionalTests extends TestRunner {
           jsonrpc: '2.0',
           id: 7,
           method: 'tools/call',
-          params: { name: 'axiodb_list_databases', arguments: { sessionId: loginPayload.data.sessionId } },
+          params: { name: 'axiodb_list_databases', arguments: { sessionId: loginPayload.data?.sessionId } },
         }),
       });
-      const dbListJson = await dbListRes.json();
-      const dbListPayload = JSON.parse(dbListJson.result.content[0].text);
+      const dbListJson = (await dbListRes.json()) as JsonRpcResponse;
+      const dbListPayload = JSON.parse(dbListJson.result.content[0].text) as McpResponsePayload;
       assert.equal(dbListPayload.statusCode, 200);
       assert.ok(dbListPayload.executionTime);
       assert.ok(typeof dbListPayload.executionTimeMs === 'number');
@@ -618,11 +682,11 @@ class McpFunctionalTests extends TestRunner {
           jsonrpc: '2.0',
           id: 8,
           method: 'tools/call',
-          params: { name: 'axiodb_list_collections', arguments: { sessionId: loginPayload.data.sessionId, name: 'InitDB' } },
+          params: { name: 'axiodb_list_collections', arguments: { sessionId: loginPayload.data?.sessionId, name: 'InitDB' } },
         }),
       });
-      const colListJson = await colListRes.json();
-      const colListPayload = JSON.parse(colListJson.result.content[0].text);
+      const colListJson = (await colListRes.json()) as JsonRpcResponse;
+      const colListPayload = JSON.parse(colListJson.result.content[0].text) as McpResponsePayload;
       assert.equal(colListPayload.statusCode, 200);
       assert.ok(colListPayload.executionTime);
 
@@ -637,7 +701,7 @@ class McpFunctionalTests extends TestRunner {
           params: {
             name: 'axiodb_create_index',
             arguments: {
-              sessionId: loginPayload.data.sessionId,
+              sessionId: loginPayload.data?.sessionId,
               dbName: 'McpDB',
               collectionName: 'items',
               fieldName: 'value',
@@ -645,8 +709,8 @@ class McpFunctionalTests extends TestRunner {
           },
         }),
       });
-      const createIdxJson = await createIdxRes.json();
-      const createIdxPayload = JSON.parse(createIdxJson.result.content[0].text);
+      const createIdxJson = (await createIdxRes.json()) as JsonRpcResponse;
+      const createIdxPayload = JSON.parse(createIdxJson.result.content[0].text) as McpResponsePayload;
       assert.equal(createIdxPayload.statusCode, 201);
 
       // 10. axiodb_drop_index works
@@ -660,7 +724,7 @@ class McpFunctionalTests extends TestRunner {
           params: {
             name: 'axiodb_drop_index',
             arguments: {
-              sessionId: loginPayload.data.sessionId,
+              sessionId: loginPayload.data?.sessionId,
               dbName: 'McpDB',
               collectionName: 'items',
               indexName: 'value',
@@ -668,8 +732,8 @@ class McpFunctionalTests extends TestRunner {
           },
         }),
       });
-      const dropIdxJson = await dropIdxRes.json();
-      const dropIdxPayload = JSON.parse(dropIdxJson.result.content[0].text);
+      const dropIdxJson = (await dropIdxRes.json()) as JsonRpcResponse;
+      const dropIdxPayload = JSON.parse(dropIdxJson.result.content[0].text) as McpResponsePayload;
       assert.equal(dropIdxPayload.statusCode, 200);
 
       // 11. Empty transaction commit returns 200 instead of 500
@@ -683,17 +747,17 @@ class McpFunctionalTests extends TestRunner {
           params: {
             name: 'axiodb_begin_transaction',
             arguments: {
-              sessionId: loginPayload.data.sessionId,
+              sessionId: loginPayload.data?.sessionId,
               dbName: 'McpDB',
               collectionName: 'items',
             },
           },
         }),
       });
-      const beginJson = await beginRes.json();
-      const beginPayload = JSON.parse(beginJson.result.content[0].text);
+      const beginJson = (await beginRes.json()) as JsonRpcResponse;
+      const beginPayload = JSON.parse(beginJson.result.content[0].text) as McpResponsePayload;
       assert.equal(beginPayload.statusCode, 200);
-      const emptyTxnId = beginPayload.data.transactionId;
+      const emptyTxnId = beginPayload.data?.transactionId;
 
       // Test transaction insert, savepoint, rollbackTo, and commit
       const txInsertRes = await fetch('http://localhost:27020/mcp', {
@@ -706,15 +770,15 @@ class McpFunctionalTests extends TestRunner {
           params: {
             name: 'axiodb_transaction_insert',
             arguments: {
-              sessionId: loginPayload.data.sessionId,
+              sessionId: loginPayload.data?.sessionId,
               transactionId: emptyTxnId,
               document: { title: 'tx doc 1' },
             },
           },
         }),
       });
-      const txInsertJson = await txInsertRes.json();
-      assert.equal(JSON.parse(txInsertJson.result.content[0].text).statusCode, 200);
+      const txInsertJson = (await txInsertRes.json()) as JsonRpcResponse;
+      assert.equal((JSON.parse(txInsertJson.result.content[0].text) as McpResponsePayload).statusCode, 200);
 
       const spRes = await fetch('http://localhost:27020/mcp', {
         method: 'POST',
@@ -726,15 +790,15 @@ class McpFunctionalTests extends TestRunner {
           params: {
             name: 'axiodb_transaction_savepoint',
             arguments: {
-              sessionId: loginPayload.data.sessionId,
+              sessionId: loginPayload.data?.sessionId,
               transactionId: emptyTxnId,
               savepointName: 'sp1',
             },
           },
         }),
       });
-      const spJson = await spRes.json();
-      assert.equal(JSON.parse(spJson.result.content[0].text).statusCode, 200);
+      const spJson = (await spRes.json()) as JsonRpcResponse;
+      assert.equal((JSON.parse(spJson.result.content[0].text) as McpResponsePayload).statusCode, 200);
 
       const rbSpRes = await fetch('http://localhost:27020/mcp', {
         method: 'POST',
@@ -746,15 +810,15 @@ class McpFunctionalTests extends TestRunner {
           params: {
             name: 'axiodb_transaction_rollback_to_savepoint',
             arguments: {
-              sessionId: loginPayload.data.sessionId,
+              sessionId: loginPayload.data?.sessionId,
               transactionId: emptyTxnId,
               savepointName: 'sp1',
             },
           },
         }),
       });
-      const rbSpJson = await rbSpRes.json();
-      assert.equal(JSON.parse(rbSpJson.result.content[0].text).statusCode, 200);
+      const rbSpJson = (await rbSpRes.json()) as JsonRpcResponse;
+      assert.equal((JSON.parse(rbSpJson.result.content[0].text) as McpResponsePayload).statusCode, 200);
 
       const commitRes = await fetch('http://localhost:27020/mcp', {
         method: 'POST',
@@ -766,14 +830,14 @@ class McpFunctionalTests extends TestRunner {
           params: {
             name: 'axiodb_commit_transaction',
             arguments: {
-              sessionId: loginPayload.data.sessionId,
+              sessionId: loginPayload.data?.sessionId,
               transactionId: emptyTxnId,
             },
           },
         }),
       });
-      const commitJson = await commitRes.json();
-      const commitPayload = JSON.parse(commitJson.result.content[0].text);
+      const commitJson = (await commitRes.json()) as JsonRpcResponse;
+      const commitPayload = JSON.parse(commitJson.result.content[0].text) as McpResponsePayload;
       assert.equal(commitPayload.statusCode, 200);
 
       // 12. Create user, update user role, reset password, then delete user
@@ -787,7 +851,7 @@ class McpFunctionalTests extends TestRunner {
           params: {
             name: 'axiodb_create_user',
             arguments: {
-              sessionId: loginPayload.data.sessionId,
+              sessionId: loginPayload.data?.sessionId,
               username: 'mcp-live-test-user',
               password: 'testPassword123!',
               role: 'View',
@@ -795,8 +859,8 @@ class McpFunctionalTests extends TestRunner {
           },
         }),
       });
-      const createUserJson = await createUserRes.json();
-      const createUserPayload = JSON.parse(createUserJson.result.content[0].text);
+      const createUserJson = (await createUserRes.json()) as JsonRpcResponse;
+      const createUserPayload = JSON.parse(createUserJson.result.content[0].text) as McpResponsePayload;
       assert.equal(createUserPayload.statusCode, 201);
 
       const updateRoleRes = await fetch('http://localhost:27020/mcp', {
@@ -809,15 +873,15 @@ class McpFunctionalTests extends TestRunner {
           params: {
             name: 'axiodb_update_user_role',
             arguments: {
-              sessionId: loginPayload.data.sessionId,
+              sessionId: loginPayload.data?.sessionId,
               username: 'mcp-live-test-user',
               role: 'Admin',
             },
           },
         }),
       });
-      const updateRoleJson = await updateRoleRes.json();
-      const updateRolePayload = JSON.parse(updateRoleJson.result.content[0].text);
+      const updateRoleJson = (await updateRoleRes.json()) as JsonRpcResponse;
+      const updateRolePayload = JSON.parse(updateRoleJson.result.content[0].text) as McpResponsePayload;
       assert.equal(updateRolePayload.statusCode, 200);
 
       const resetPwRes = await fetch('http://localhost:27020/mcp', {
@@ -830,15 +894,15 @@ class McpFunctionalTests extends TestRunner {
           params: {
             name: 'axiodb_reset_user_password',
             arguments: {
-              sessionId: loginPayload.data.sessionId,
+              sessionId: loginPayload.data?.sessionId,
               username: 'mcp-live-test-user',
               newPassword: 'newTemporaryPassword456!',
             },
           },
         }),
       });
-      const resetPwJson = await resetPwRes.json();
-      const resetPwPayload = JSON.parse(resetPwJson.result.content[0].text);
+      const resetPwJson = (await resetPwRes.json()) as JsonRpcResponse;
+      const resetPwPayload = JSON.parse(resetPwJson.result.content[0].text) as McpResponsePayload;
       assert.equal(resetPwPayload.statusCode, 200);
 
       const deleteUserRes = await fetch('http://localhost:27020/mcp', {
@@ -851,14 +915,14 @@ class McpFunctionalTests extends TestRunner {
           params: {
             name: 'axiodb_delete_user',
             arguments: {
-              sessionId: loginPayload.data.sessionId,
+              sessionId: loginPayload.data?.sessionId,
               username: 'mcp-live-test-user',
             },
           },
         }),
       });
-      const deleteUserJson = await deleteUserRes.json();
-      const deleteUserPayload = JSON.parse(deleteUserJson.result.content[0].text);
+      const deleteUserJson = (await deleteUserRes.json()) as JsonRpcResponse;
+      const deleteUserPayload = JSON.parse(deleteUserJson.result.content[0].text) as McpResponsePayload;
       assert.equal(deleteUserPayload.statusCode, 200);
 
       // 13. Test instance info, collection info, collection exists
@@ -871,12 +935,12 @@ class McpFunctionalTests extends TestRunner {
           method: 'tools/call',
           params: {
             name: 'axiodb_get_instance_info',
-            arguments: { sessionId: loginPayload.data.sessionId },
+            arguments: { sessionId: loginPayload.data?.sessionId },
           },
         }),
       });
-      const instJson = await instRes.json();
-      assert.equal(JSON.parse(instJson.result.content[0].text).statusCode, 200);
+      const instJson = (await instRes.json()) as JsonRpcResponse;
+      assert.equal((JSON.parse(instJson.result.content[0].text) as McpResponsePayload).statusCode, 200);
 
       const colExistsRes = await fetch('http://localhost:27020/mcp', {
         method: 'POST',
@@ -888,17 +952,17 @@ class McpFunctionalTests extends TestRunner {
           params: {
             name: 'axiodb_collection_exists',
             arguments: {
-              sessionId: loginPayload.data.sessionId,
+              sessionId: loginPayload.data?.sessionId,
               dbName: 'InitDB',
               collectionName: 'non_existent_col',
             },
           },
         }),
       });
-      const colExistsJson = await colExistsRes.json();
-      const colExistsPayload = JSON.parse(colExistsJson.result.content[0].text);
+      const colExistsJson = (await colExistsRes.json()) as JsonRpcResponse;
+      const colExistsPayload = JSON.parse(colExistsJson.result.content[0].text) as McpResponsePayload;
       assert.equal(colExistsPayload.statusCode, 200);
-      assert.equal(colExistsPayload.data.exists, false);
+      assert.equal(colExistsPayload.data?.exists, false);
 
       const colInfoRes = await fetch('http://localhost:27020/mcp', {
         method: 'POST',
@@ -910,14 +974,14 @@ class McpFunctionalTests extends TestRunner {
           params: {
             name: 'axiodb_get_collection_info',
             arguments: {
-              sessionId: loginPayload.data.sessionId,
+              sessionId: loginPayload.data?.sessionId,
               databaseName: 'InitDB',
             },
           },
         }),
       });
-      const colInfoJson = await colInfoRes.json();
-      assert.equal(JSON.parse(colInfoJson.result.content[0].text).statusCode, 200);
+      const colInfoJson = (await colInfoRes.json()) as JsonRpcResponse;
+      assert.equal((JSON.parse(colInfoJson.result.content[0].text) as McpResponsePayload).statusCode, 200);
 
       // 14. Test permissions catalogue, custom role creation and deletion
       const permsRes = await fetch('http://localhost:27020/mcp', {
@@ -929,12 +993,12 @@ class McpFunctionalTests extends TestRunner {
           method: 'tools/call',
           params: {
             name: 'axiodb_list_permissions',
-            arguments: { sessionId: loginPayload.data.sessionId },
+            arguments: { sessionId: loginPayload.data?.sessionId },
           },
         }),
       });
-      const permsJson = await permsRes.json();
-      assert.equal(JSON.parse(permsJson.result.content[0].text).statusCode, 200);
+      const permsJson = (await permsRes.json()) as JsonRpcResponse;
+      assert.equal((JSON.parse(permsJson.result.content[0].text) as McpResponsePayload).statusCode, 200);
 
       const createRoleRes = await fetch('http://localhost:27020/mcp', {
         method: 'POST',
@@ -946,15 +1010,15 @@ class McpFunctionalTests extends TestRunner {
           params: {
             name: 'axiodb_create_role',
             arguments: {
-              sessionId: loginPayload.data.sessionId,
+              sessionId: loginPayload.data?.sessionId,
               roleName: 'LiveTestRole',
               permissions: ['db:view', 'collection:view'],
             },
           },
         }),
       });
-      const createRoleJson = await createRoleRes.json();
-      assert.equal(JSON.parse(createRoleJson.result.content[0].text).statusCode, 201);
+      const createRoleJson = (await createRoleRes.json()) as JsonRpcResponse;
+      assert.equal((JSON.parse(createRoleJson.result.content[0].text) as McpResponsePayload).statusCode, 201);
 
       const deleteRoleRes = await fetch('http://localhost:27020/mcp', {
         method: 'POST',
@@ -966,14 +1030,14 @@ class McpFunctionalTests extends TestRunner {
           params: {
             name: 'axiodb_delete_role',
             arguments: {
-              sessionId: loginPayload.data.sessionId,
+              sessionId: loginPayload.data?.sessionId,
               roleName: 'LiveTestRole',
             },
           },
         }),
       });
-      const deleteRoleJson = await deleteRoleRes.json();
-      assert.equal(JSON.parse(deleteRoleJson.result.content[0].text).statusCode, 200);
+      const deleteRoleJson = (await deleteRoleRes.json()) as JsonRpcResponse;
+      assert.equal((JSON.parse(deleteRoleJson.result.content[0].text) as McpResponsePayload).statusCode, 200);
     });
 
     await this.test('Native HTTP MCP Server enforces CORS restrictions (localhost and 127.0.0.1 only)', async () => {
@@ -1008,7 +1072,7 @@ class McpFunctionalTests extends TestRunner {
 
     await this.test('Native HTTP MCP Server enforces body size limits (SEC-14)', async () => {
       // 1. Content-Length header exceeding limit rejects with 413 immediately
-      const res = await new Promise((resolve, reject) => {
+      const res = await new Promise<HttpRawResponse>((resolve, reject) => {
         const req = http.request({
           hostname: '127.0.0.1',
           port: 27020,
@@ -1018,19 +1082,22 @@ class McpFunctionalTests extends TestRunner {
             'Content-Type': 'application/json',
             'Content-Length': String(20 * 1024 * 1024),
           },
-        }, (res) => {
-          const chunks = [];
-          res.on('data', (c) => chunks.push(c));
-          res.on('end', () => {
-            const body = JSON.parse(Buffer.concat(chunks).toString());
-            resolve({ statusCode: res.statusCode, body });
+        }, (response) => {
+          const chunks: Buffer[] = [];
+          response.on('data', (c: Buffer) => chunks.push(c));
+          response.on('end', () => {
+            const body = JSON.parse(Buffer.concat(chunks).toString()) as HttpRawResponse['body'];
+            resolve({ statusCode: response.statusCode, body });
           });
         });
         req.on('error', reject);
         req.end();
       });
       assert.equal(res.statusCode, 413);
-      assert.includes(res.body.error.message, 'Payload Too Large');
+      assert.ok(
+        res.body.error.message.includes('Payload Too Large'),
+        `Expected error message to include "Payload Too Large", got "${res.body.error.message}"`,
+      );
 
       // 2. Normal ping request works under limit
       const normalRes = await fetch('http://localhost:27020/mcp', {
@@ -1043,4 +1110,4 @@ class McpFunctionalTests extends TestRunner {
   }
 }
 
-module.exports = McpFunctionalTests;
+export = McpFunctionalTests;

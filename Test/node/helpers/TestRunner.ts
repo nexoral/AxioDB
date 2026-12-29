@@ -1,12 +1,61 @@
-/* eslint-disable @typescript-eslint/no-require-imports */
-/* eslint-disable no-undef */
-
 /**
  * TestRunner - Base class for all test modules
  * Provides common test utilities, timing, and result tracking
  */
+
+interface TestTiming {
+  description: string;
+  duration: number;
+}
+
+interface TestFailure {
+  description: string;
+  error: string;
+  duration: number;
+}
+
+interface TestResults {
+  passed: number;
+  failed: number;
+  skipped: number;
+  total: number;
+  failures: TestFailure[];
+  timings: TestTiming[];
+}
+
+interface TestOptions {
+  skip?: boolean;
+  timeout?: number;
+}
+
+interface SuiteResults extends TestResults {
+  suiteDuration: number;
+}
+
+type LogType = 'info' | 'success' | 'error' | 'warning' | 'gray';
+
+function formatErrorMessage(error: unknown): string {
+  if (error instanceof Error) {
+    return error.message;
+  }
+  return String(error);
+}
+
 class TestRunner {
-  constructor(suiteName) {
+  protected suiteName: string;
+  protected testResults: TestResults;
+
+  protected colors = {
+    reset: '\x1b[0m',
+    bright: '\x1b[1m',
+    red: '\x1b[31m',
+    green: '\x1b[32m',
+    yellow: '\x1b[33m',
+    blue: '\x1b[36m',
+    gray: '\x1b[90m'
+  };
+
+  constructor(suiteName: string) {
     this.suiteName = suiteName;
     this.testResults = {
       passed: 0,
@@ -18,19 +67,8 @@ class TestRunner {
     };
   }
 
-  // Color output helpers
-  colors = {
-    reset: '\x1b[0m',
-    bright: '\x1b[1m',
-    red: '\x1b[31m',
-    green: '\x1b[32m',
-    yellow: '\x1b[33m',
-    blue: '\x1b[36m',
-    gray: '\x1b[90m'
-  };
-
-  log(message, type = 'info') {
-    const colorMap = {
+  protected log(message: string, type: LogType = 'info'): void {
+    const colorMap: Record<LogType, string> = {
       info: this.colors.blue,
       success: this.colors.green,
       error: this.colors.red,
@@ -41,10 +79,11 @@ class TestRunner {
     console.log(`${color}${message}${this.colors.reset}`);
   }
 
-  /**
-   * Run a single test case with timing and result tracking
-   */
-  async test(description, testFn, options = {}) {
+  async test(
+    description: string,
+    testFn: () => unknown | Promise<unknown>,
+    options: TestOptions = {}
+  ): Promise<void> {
     const { skip = false, timeout = 30000 } = options;
     this.testResults.total++;
 
@@ -58,62 +97,47 @@ class TestRunner {
     console.log(`\n  🧪 ${description}`);
 
     try {
-      // Wrap test in timeout
-      const timeoutPromise = new Promise((_, reject) => {
+      const timeoutPromise = new Promise<never>((_, reject) => {
         setTimeout(() => reject(new Error(`Test timeout after ${timeout}ms`)), timeout);
       });
 
-      await Promise.race([testFn(), timeoutPromise]);
+      await Promise.race([Promise.resolve().then(() => testFn()), timeoutPromise]);
 
       const duration = Date.now() - startTime;
       this.testResults.passed++;
       this.testResults.timings.push({ description, duration });
       this.log(`     ✅ PASSED (${duration}ms)`, 'success');
-    } catch (error) {
+    } catch (error: unknown) {
       const duration = Date.now() - startTime;
+      const message = formatErrorMessage(error);
       this.testResults.failed++;
       this.testResults.failures.push({
         description,
-        error: error.message || error,
+        error: message,
         duration
       });
-      this.log(`     ❌ FAILED (${duration}ms): ${error.message || error}`, 'error');
+      this.log(`     ❌ FAILED (${duration}ms): ${message}`, 'error');
     }
   }
 
-  /**
-   * Run a test group (describe block)
-   */
-  async describe(groupName, testsFn) {
+  async describe(groupName: string, testsFn: () => void | Promise<void>): Promise<void> {
     console.log(`\n${this.colors.bright}📂 ${groupName}${this.colors.reset}`);
     await testsFn();
   }
 
-  /**
-   * Setup method to be overridden by test modules
-   */
-  async setUp() {
+  async setUp(): Promise<void> {
     // Override in subclass
   }
 
-  /**
-   * Teardown method to be overridden by test modules
-   */
-  async tearDown() {
+  async tearDown(): Promise<void> {
     // Override in subclass
   }
 
-  /**
-   * Main test execution method - to be overridden
-   */
-  async runTests() {
+  async runTests(): Promise<void> {
     throw new Error('runTests() must be implemented by subclass');
   }
 
-  /**
-   * Execute the full test suite
-   */
-  async run() {
+  async run(): Promise<SuiteResults> {
     console.log('\n' + '═'.repeat(60));
     console.log(`${this.colors.bright}🚀 ${this.suiteName}${this.colors.reset}`);
     console.log('═'.repeat(60));
@@ -123,22 +147,21 @@ class TestRunner {
     try {
       await this.setUp();
       await this.runTests();
-    } catch (error) {
-      // A setUp()/runTests() throw must count as a failure, not just a log line -
-      // otherwise a suite whose environment never came up "passes" with 0 tests run.
+    } catch (error: unknown) {
+      const message = formatErrorMessage(error);
       this.testResults.total++;
       this.testResults.failed++;
       this.testResults.failures.push({
         description: 'Suite setup/execution',
-        error: error.message || error,
-        duration: Date.now() - suiteStartTime,
+        error: message,
+        duration: Date.now() - suiteStartTime
       });
-      this.log(`Suite error: ${error.message}`, 'error');
+      this.log(`Suite error: ${message}`, 'error');
     } finally {
       try {
         await this.tearDown();
-      } catch (error) {
-        this.log(`Teardown error: ${error.message}`, 'warning');
+      } catch (error: unknown) {
+        this.log(`Teardown error: ${formatErrorMessage(error)}`, 'warning');
       }
     }
 
@@ -146,17 +169,11 @@ class TestRunner {
     return { ...this.testResults, suiteDuration };
   }
 
-  /**
-   * Get results summary
-   */
-  getResults() {
+  getResults(): TestResults {
     return this.testResults;
   }
 
-  /**
-   * Print detailed results
-   */
-  printResults() {
+  printResults(): void {
     console.log('\n' + '─'.repeat(60));
     console.log(`${this.colors.bright}📊 ${this.suiteName} Results${this.colors.reset}`);
     console.log('─'.repeat(60));
@@ -172,7 +189,7 @@ class TestRunner {
 
     const rate = this.testResults.total > 0
       ? ((this.testResults.passed / this.testResults.total) * 100).toFixed(1)
-      : 0;
+      : '0';
     console.log(`  Rate:    ${rate}%`);
 
     if (this.testResults.failures.length > 0) {
@@ -185,4 +202,4 @@ class TestRunner {
   }
 }
 
-module.exports = TestRunner;
+export = TestRunner;

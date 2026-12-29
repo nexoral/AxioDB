@@ -1,16 +1,89 @@
-/* eslint-disable @typescript-eslint/no-require-imports */
-/* eslint-disable no-undef */
+import * as fs from 'fs';
+import * as path from 'path';
+import * as zlib from 'zlib';
+import { pipeline } from 'node:stream/promises';
+import { execFileSync } from 'child_process';
+import TestRunner = require('../helpers/TestRunner');
+import { assert } from '../helpers/assertions';
+import fixtures = require('../helpers/fixtures');
+import { AxioDB } from '../../../axiodb.js';
+import countDocumentsInFolder from '../../../lib/server/helper/documentCounterInFolder.helper.js';
+import FileManager from '../../../lib/engine/Filesystem/FileManager.js';
+import FolderManager from '../../../lib/engine/Filesystem/FolderManager.js';
+import TarHelper from '../../../lib/Helper/Tar.helper.js';
+import { unzipFile, UnsafeArchiveError, tarGzFolder } from '../../../lib/utility/ZipUnzip.utils.js';
 
-const TestRunner = require('../helpers/TestRunner');
-const { assert } = require('../helpers/assertions');
-const fixtures = require('../helpers/fixtures');
-const fs = require('fs');
-const path = require('path');
-const { execFileSync } = require('child_process');
+type DatabaseInstance = Awaited<ReturnType<AxioDB['createDB']>>;
+type CollectionInstance = Awaited<ReturnType<DatabaseInstance['createCollection']>>;
 
-const { AxioDB } = require('../../../axiodb.js');
+interface DocRecord extends Record<string, unknown> {
+  documentId?: string;
+  name?: string;
+  email?: string;
+  age: number;
+  status?: string;
+  marked?: boolean;
+  marker?: string;
+  counter?: number;
+  lastUpdate?: number;
+  value?: number;
+  modified?: boolean;
+  updated?: boolean;
+  version?: number;
+  updateNumber?: number;
+  title?: string;
+  _score?: number;
+}
+
+interface QueryData {
+  documents: DocRecord[];
+  totalDocuments?: number;
+}
+
+interface InsertData {
+  documentId: string;
+}
+
+interface InsertManyData {
+  total: number;
+  id: string[];
+}
+
+interface UpdateData {
+  effectedData?: number;
+  documentId?: string;
+}
+
+interface DeleteManyData {
+  deleteData: unknown[];
+}
+
+interface IndexEntry {
+  indexFieldName: string;
+}
+
+interface TotalData {
+  total: number;
+}
+
+interface InstanceInfoData {
+  ListOfDatabases: string[];
+}
+
+interface ApiResult<T = unknown> {
+  status: boolean;
+  statusCode?: number;
+  message?: string;
+  data: T;
+}
 
 class CRUDTests extends TestRunner {
+  private testDir: string;
+  private dbInstance: AxioDB | null;
+  private testDB: DatabaseInstance | null;
+  private collection: CollectionInstance | null;
+  private documentIds: string[];
+
   constructor() {
     super('CRUD Operations Test Suite');
     this.testDir = './Test/TestCRUD';
@@ -20,7 +93,7 @@ class CRUDTests extends TestRunner {
     this.documentIds = [];
   }
 
-  async setUp() {
+  async setUp(): Promise<void> {
     this.log('Setting up test environment...', 'info');
 
     // Clean up previous test data
@@ -39,7 +112,7 @@ class CRUDTests extends TestRunner {
     this.log('Test environment ready', 'success');
   }
 
-  async tearDown() {
+  async tearDown(): Promise<void> {
     this.log('Cleaning up...', 'info');
     if (fs.existsSync(this.testDir)) {
       fs.rmSync(this.testDir, { recursive: true, force: true });
@@ -47,12 +120,16 @@ class CRUDTests extends TestRunner {
     this.log('Cleanup complete', 'success');
   }
 
-  async runTests() {
+  async runTests(): Promise<void> {
+    const dbInstance = this.dbInstance!;
+    const testDB = this.testDB!;
+    const collection = this.collection!;
+
     // CREATE Tests
     await this.describe('CREATE Operations', async () => {
       await this.test('Insert single document', async () => {
         const user = fixtures.sampleUser();
-        const result = await this.collection.insert(user);
+        const result = (await collection.insert(user)) as ApiResult<InsertData>;
 
         assert.isSuccess(result);
         assert.exists(result.data.documentId);
@@ -60,7 +137,7 @@ class CRUDTests extends TestRunner {
       });
 
       await this.test('Generated documentId is 16-char uppercase alphanumeric', async () => {
-        const result = await this.collection.insert(fixtures.sampleUser());
+        const result = (await collection.insert(fixtures.sampleUser())) as ApiResult<InsertData>;
         const id = result.data.documentId;
         assert.equal(id.length, 16, 'documentId should be 16 characters');
         assert.ok(/^[A-Z0-9]+$/.test(id), 'documentId should contain only uppercase letters and digits');
@@ -70,7 +147,7 @@ class CRUDTests extends TestRunner {
       await this.test('Insert multiple documents', async () => {
         const users = fixtures.generateUsers(500);
         const startTime = Date.now();
-        const result = await this.collection.insertMany(users);
+        const result = (await collection.insertMany(users)) as ApiResult<InsertManyData>;
         const insertDuration = Date.now() - startTime;
 
         assert.isSuccess(result);
@@ -82,7 +159,7 @@ class CRUDTests extends TestRunner {
 
       await this.test('Insert with validation - empty data throws', async () => {
         await assert.throws(
-          async () => await this.collection.insert(null),
+          async () => await collection.insert(null as unknown as Record<string, unknown>),
           'cannot be empty'
         );
       });
@@ -91,7 +168,7 @@ class CRUDTests extends TestRunner {
     // READ Tests
     await this.describe('READ Operations', async () => {
       await this.test('Find by exact match (indexed field)', async () => {
-        const result = await this.collection.query({ name: 'Alice0' }).exec();
+        const result = (await collection.query({ name: 'Alice0' }).exec()) as ApiResult<QueryData>;
 
         assert.isSuccess(result);
         assert.exists(result.data.documents);
@@ -99,7 +176,7 @@ class CRUDTests extends TestRunner {
 
       await this.test('Find by documentId', async () => {
         if (this.documentIds.length > 0) {
-          const result = await this.collection
+          const result = await collection
             .query({ documentId: this.documentIds[0] })
             .exec();
 
@@ -108,16 +185,16 @@ class CRUDTests extends TestRunner {
       });
 
       await this.test('Find with $gt operator', async () => {
-        const result = await this.collection.query({ age: { $gt: 40 } }).exec();
+        const result = (await collection.query({ age: { $gt: 40 } }).exec()) as ApiResult<QueryData>;
 
         assert.isSuccess(result);
-        result.data.documents.forEach(doc => {
+        result.data.documents.forEach((doc) => {
           assert.isAbove(doc.age, 40);
         });
       });
 
       await this.test('Find with $in operator', async () => {
-        const result = await this.collection
+        const result = await collection
           .query({ age: { $in: [25, 30, 35] } })
           .exec();
 
@@ -125,75 +202,75 @@ class CRUDTests extends TestRunner {
       });
 
       await this.test('Find with $ne operator', async () => {
-        const result = await this.collection.query({ age: { $ne: 20 } }).exec();
+        const result = (await collection.query({ age: { $ne: 20 } }).exec()) as ApiResult<QueryData>;
 
         assert.isSuccess(result);
-        result.data.documents.forEach(doc => {
+        result.data.documents.forEach((doc) => {
           assert.ok(doc.age !== 20, 'Should exclude documents with age 20');
         });
       });
 
       await this.test('Find with $nin operator', async () => {
-        const result = await this.collection
+        const result = (await collection
           .query({ age: { $nin: [20, 21, 22] } })
-          .exec();
+          .exec()) as ApiResult<QueryData>;
 
         assert.isSuccess(result);
-        result.data.documents.forEach(doc => {
+        result.data.documents.forEach((doc) => {
           assert.ok(![20, 21, 22].includes(doc.age), 'Should exclude ages 20, 21, and 22');
         });
       });
 
       await this.test('Find with Limit', async () => {
-        const result = await this.collection.query({}).Limit(5).exec();
+        const result = (await collection.query({}).Limit(5).exec()) as ApiResult<QueryData>;
 
         assert.isSuccess(result);
         assert.isBelow(result.data.documents.length, 6);
       });
 
       await this.test('Find with Skip', async () => {
-        const result = await this.collection.query({}).Skip(10).Limit(5).exec();
+        const result = await collection.query({}).Skip(10).Limit(5).exec();
 
         assert.isSuccess(result);
       });
 
       await this.test('Find with Sort', async () => {
-        const result = await this.collection.query({}).Sort({ age: 1 }).Limit(10).exec();
+        const result = (await collection.query({}).Sort({ age: 1 }).Limit(10).exec()) as ApiResult<QueryData>;
 
         assert.isSuccess(result);
-        const ages = result.data.documents.map(d => d.age);
+        const ages = result.data.documents.map((d) => d.age);
         for (let i = 1; i < ages.length; i++) {
           assert.ok(ages[i] >= ages[i - 1], 'Should be sorted ascending');
         }
       });
 
       await this.test('Find with findOne', async () => {
-        const result = await this.collection
+        const result = (await collection
           .query({ name: 'Alice0' })
           .findOne(true)
-          .exec();
+          .exec()) as ApiResult<QueryData>;
 
         assert.isSuccess(result);
         assert.exists(result.data.documents);
       });
 
       await this.test('Find with setCount', async () => {
-        const result = await this.collection.query({}).setCount(true).exec();
+        const result = (await collection.query({}).setCount(true).exec()) as ApiResult<QueryData>;
 
         assert.isSuccess(result);
         assert.exists(result.data.totalDocuments);
       });
 
       await this.test('Find with projection', async () => {
-        const result = await this.collection
+        const result = (await collection
           .query({})
           .setProject({ name: 1, age: 1 })
           .Limit(5)
-          .exec();
+          .exec()) as ApiResult<QueryData>;
 
         assert.isSuccess(result);
         // Projected fields should exist
-        result.data.documents.forEach(doc => {
+        result.data.documents.forEach((doc) => {
           assert.hasProperty(doc, 'name');
           assert.hasProperty(doc, 'age');
         });
@@ -203,7 +280,7 @@ class CRUDTests extends TestRunner {
     // UPDATE Tests
     await this.describe('UPDATE Operations', async () => {
       await this.test('Update single document', async () => {
-        const result = await this.collection
+        const result = await collection
           .update({ name: 'Alice0' })
           .UpdateOne({ age: 99, status: 'updated' });
 
@@ -211,7 +288,7 @@ class CRUDTests extends TestRunner {
       });
 
       await this.test('Update multiple documents', async () => {
-        const result = await this.collection
+        const result = await collection
           .update({ age: { $gt: 50 } })
           .UpdateMany({ category: 'senior' });
 
@@ -219,7 +296,7 @@ class CRUDTests extends TestRunner {
       });
 
       await this.test('Verify update persisted', async () => {
-        const result = await this.collection.query({ name: 'Alice0' }).exec();
+        const result = (await collection.query({ name: 'Alice0' }).exec()) as ApiResult<QueryData>;
 
         assert.isSuccess(result);
         if (result.data.documents.length > 0) {
@@ -228,38 +305,38 @@ class CRUDTests extends TestRunner {
       });
 
       await this.test('Update with $ne operator excludes matching documents', async () => {
-        await this.collection.insertMany([
+        await collection.insertMany([
           { name: 'NeUser1', age: 77, tag: 'ne-test' },
           { name: 'NeUser2', age: 78, tag: 'ne-test' },
           { name: 'NeUser3', age: 79, tag: 'ne-test' }
         ]);
 
-        const result = await this.collection
+        const result = (await collection
           .update({ tag: 'ne-test', age: { $ne: 78 } })
-          .UpdateMany({ marked: true });
+          .UpdateMany({ marked: true })) as ApiResult<UpdateData>;
 
         assert.isSuccess(result);
         assert.equal(result.data.effectedData, 2, 'Should update only the 2 documents where age != 78');
 
-        const untouched = await this.collection.query({ name: 'NeUser2' }).exec();
+        const untouched = (await collection.query({ name: 'NeUser2' }).exec()) as ApiResult<QueryData>;
         assert.isSuccess(untouched);
         assert.ok(!untouched.data.documents[0].marked, 'age=78 document should be excluded by $ne and stay untouched');
       });
 
       await this.test('UpdateOne/UpdateMany on a query matching nothing return an error, not a false success', async () => {
-        const oneResult = await this.collection
+        const oneResult = await collection
           .update({ name: 'NoSuchUserAtAll' })
           .UpdateOne({ marked: true });
         assert.isError(oneResult, 'UpdateOne with no matching document should return an error');
 
-        const manyResult = await this.collection
+        const manyResult = await collection
           .update({ name: 'NoSuchUserAtAll' })
           .UpdateMany({ marked: true });
         assert.isError(manyResult, 'UpdateMany with no matching documents should return an error');
       });
 
       await this.test('UpdateOne with directory traversal in documentId safely fails without escaping directory (SEC-16)', async () => {
-        const result = await this.collection
+        const result = await collection
           .update({ documentId: '../../traversal_test' })
           .UpdateOne({ marked: true });
         assert.isError(result, 'UpdateOne with path traversal should return an error');
@@ -271,37 +348,37 @@ class CRUDTests extends TestRunner {
         // even when the update never touched that field - because the index-sync step
         // did an unconditional remove+re-append regardless of whether the value changed.
         // That could make a later "first match" query resolve to the wrong document.
-        const insertResult = await this.collection.insertMany([
+        const insertResult = (await collection.insertMany([
           { name: 'DupName', age: 40, marker: 'first' },
           { name: 'DupName', age: 41, marker: 'second' }
-        ]);
+        ])) as ApiResult<InsertManyData>;
         assert.isSuccess(insertResult);
         const [firstId, secondId] = insertResult.data.id;
 
         // Update only the FIRST document, touching a field ('marker') that is not
         // itself indexed, but 'name' (shared, unchanged) and 'age' (indexed, unchanged
         // for this doc) both still get processed by index staging.
-        const updateResult = await this.collection
+        const updateResult = (await collection
           .update({ documentId: firstId })
-          .UpdateOne({ marker: 'first-updated' });
+          .UpdateOne({ marker: 'first-updated' })) as ApiResult<UpdateData>;
         assert.isSuccess(updateResult);
         assert.equal(updateResult.data.documentId, firstId, 'UpdateOne should report the document it actually targeted');
 
         // The untouched document must be provably untouched, found by its own ID -
         // not by relying on array position from a shared-value query.
-        const secondCheck = await this.collection.query({ documentId: secondId }).exec();
+        const secondCheck = (await collection.query({ documentId: secondId }).exec()) as ApiResult<QueryData>;
         assert.isSuccess(secondCheck);
         assert.equal(secondCheck.data.documents[0].marker, 'second', 'Untouched document must keep its original marker');
         assert.equal(secondCheck.data.documents[0].age, 41, 'Untouched document must keep its original age');
 
         // The updated document, found by its own ID, must reflect the change.
-        const firstCheck = await this.collection.query({ documentId: firstId }).exec();
+        const firstCheck = (await collection.query({ documentId: firstId }).exec()) as ApiResult<QueryData>;
         assert.isSuccess(firstCheck);
         assert.equal(firstCheck.data.documents[0].marker, 'first-updated', 'Updated document must reflect the change');
 
         // A plain query on the shared 'name' value must still return both documents,
         // regardless of internal bucket order.
-        const both = await this.collection.query({ name: 'DupName' }).exec();
+        const both = (await collection.query({ name: 'DupName' }).exec()) as ApiResult<QueryData>;
         assert.isSuccess(both);
         assert.equal(both.data.documents.length, 2, 'Both documents sharing the indexed value must still be findable');
       });
@@ -312,15 +389,15 @@ class CRUDTests extends TestRunner {
       await this.test('Concurrent updates to same document - Atomicity & Isolation', async () => {
         // Insert a document with a counter field
         const testDoc = { name: 'ConcurrentTest', counter: 0, value: 100 };
-        const insertResult = await this.collection.insert(testDoc);
+        const insertResult = (await collection.insert(testDoc)) as ApiResult<InsertData>;
         assert.isSuccess(insertResult);
         const docId = insertResult.data.documentId;
 
         // Perform 10 concurrent updates (reduced from 50 - ACID locks serialize operations)
-        const concurrentUpdates = [];
+        const concurrentUpdates: Promise<unknown>[] = [];
         for (let i = 0; i < 10; i++) {
           concurrentUpdates.push(
-            this.collection
+            collection
               .update({ documentId: docId })
               .UpdateOne({ counter: i + 1, lastUpdate: i })
           );
@@ -331,8 +408,8 @@ class CRUDTests extends TestRunner {
 
         // With ACID locks, operations on SAME document execute SEQUENTIALLY
         // Some may timeout or fail - this is EXPECTED and CORRECT behavior
-        const successCount = results.filter(r => 'data' in r).length;
-        const failCount = results.filter(r => !('data' in r)).length;
+        const successCount = results.filter((r) => typeof r === 'object' && r !== null && 'data' in r).length;
+        const failCount = results.filter((r) => !(typeof r === 'object' && r !== null && 'data' in r)).length;
 
         this.log(`Successful: ${successCount}, Failed: ${failCount} (expected with ACID locking)`, 'info');
 
@@ -340,9 +417,9 @@ class CRUDTests extends TestRunner {
         assert.isAbove(successCount, 0, 'At least one update should succeed');
 
         // Verify final state - document should exist and be consistent (NO CORRUPTION)
-        const finalResult = await this.collection
+        const finalResult = (await collection
           .query({ documentId: docId })
-          .exec();
+          .exec()) as ApiResult<QueryData>;
 
         assert.isSuccess(finalResult);
         assert.equal(finalResult.data.documents.length, 1, 'Document should exist');
@@ -357,7 +434,7 @@ class CRUDTests extends TestRunner {
 
       await this.test('Concurrent updates with different queries - Race condition check', async () => {
         // Insert test documents with DIFFERENT names to allow parallelism
-        const insertResult = await this.collection.insertMany([
+        const insertResult = await collection.insertMany([
           { name: 'Race1', status: 'pending', counter: 0 },
           { name: 'Race2', status: 'pending', counter: 0 },
           { name: 'Race3', status: 'pending', counter: 0 }
@@ -366,9 +443,9 @@ class CRUDTests extends TestRunner {
 
         // Perform concurrent updates on DIFFERENT documents (parallelism works!)
         const updates = await Promise.all([
-          this.collection.update({ name: 'Race1' }).UpdateOne({ status: 'processing', counter: 1 }),
-          this.collection.update({ name: 'Race2' }).UpdateOne({ status: 'completed', counter: 2 }),
-          this.collection.update({ name: 'Race3' }).UpdateOne({ status: 'archived', counter: 3 })
+          collection.update({ name: 'Race1' }).UpdateOne({ status: 'processing', counter: 1 }),
+          collection.update({ name: 'Race2' }).UpdateOne({ status: 'completed', counter: 2 }),
+          collection.update({ name: 'Race3' }).UpdateOne({ status: 'archived', counter: 3 })
         ]);
 
         // All operations should succeed (different documents = no lock contention)
@@ -377,9 +454,9 @@ class CRUDTests extends TestRunner {
         });
 
         // Verify data consistency - all documents updated correctly
-        const doc1 = await this.collection.query({ name: 'Race1' }).exec();
-        const doc2 = await this.collection.query({ name: 'Race2' }).exec();
-        const doc3 = await this.collection.query({ name: 'Race3' }).exec();
+        const doc1 = (await collection.query({ name: 'Race1' }).exec()) as ApiResult<QueryData>;
+        const doc2 = (await collection.query({ name: 'Race2' }).exec()) as ApiResult<QueryData>;
+        const doc3 = (await collection.query({ name: 'Race3' }).exec()) as ApiResult<QueryData>;
 
         assert.isSuccess(doc1);
         assert.isSuccess(doc2);
@@ -394,31 +471,31 @@ class CRUDTests extends TestRunner {
 
       await this.test('Concurrent read-update-read - Consistency check', async () => {
         // Insert a document
-        const insertResult = await this.collection.insert({
+        const insertResult = (await collection.insert({
           name: 'ConsistencyTest',
           value: 1000,
           modified: false
-        });
+        })) as ApiResult<InsertData>;
         assert.isSuccess(insertResult);
         const docId = insertResult.data.documentId;
 
         // Sequential updates with reads (reads don't require locks, updates do)
-        const read1 = await this.collection.query({ documentId: docId }).exec();
+        const read1 = (await collection.query({ documentId: docId }).exec()) as ApiResult<QueryData>;
         assert.isSuccess(read1);
         assert.equal(read1.data.documents[0].value, 1000);
 
-        const update1 = await this.collection.update({ documentId: docId }).UpdateOne({ value: 2000, modified: true });
+        const update1 = await collection.update({ documentId: docId }).UpdateOne({ value: 2000, modified: true });
         assert.isSuccess(update1);
 
-        const read2 = await this.collection.query({ documentId: docId }).exec();
+        const read2 = (await collection.query({ documentId: docId }).exec()) as ApiResult<QueryData>;
         assert.isSuccess(read2);
         assert.equal(read2.data.documents[0].value, 2000);
 
-        const update2 = await this.collection.update({ documentId: docId }).UpdateOne({ value: 3000 });
+        const update2 = await collection.update({ documentId: docId }).UpdateOne({ value: 3000 });
         assert.isSuccess(update2);
 
         // Final read should have consistent data (no corruption)
-        const finalRead = await this.collection.query({ documentId: docId }).exec();
+        const finalRead = (await collection.query({ documentId: docId }).exec()) as ApiResult<QueryData>;
         assert.isSuccess(finalRead);
         assert.equal(finalRead.data.documents.length, 1);
         assert.equal(finalRead.data.documents[0].modified, true);
@@ -429,7 +506,7 @@ class CRUDTests extends TestRunner {
 
       await this.test('Concurrent UpdateMany on NON-overlapping queries', async () => {
         // Insert test data - use different categories to avoid overlapping locks
-        await this.collection.insertMany([
+        await collection.insertMany([
           { category: 'A', type: 'X', counter: 0 },
           { category: 'B', type: 'Y', counter: 0 },
           { category: 'C', type: 'Z', counter: 0 }
@@ -437,9 +514,9 @@ class CRUDTests extends TestRunner {
 
         // Concurrent UpdateMany with NON-overlapping queries (different documents)
         const updates = await Promise.all([
-          this.collection.update({ category: 'A' }).UpdateMany({ batch1: true, counter: 1 }),
-          this.collection.update({ category: 'B' }).UpdateMany({ batch2: true, counter: 2 }),
-          this.collection.update({ category: 'C' }).UpdateMany({ batch3: true, counter: 3 })
+          collection.update({ category: 'A' }).UpdateMany({ batch1: true, counter: 1 }),
+          collection.update({ category: 'B' }).UpdateMany({ batch2: true, counter: 2 }),
+          collection.update({ category: 'C' }).UpdateMany({ batch3: true, counter: 3 })
         ]);
 
         // All should succeed (no lock contention)
@@ -448,9 +525,9 @@ class CRUDTests extends TestRunner {
         });
 
         // Verify all documents updated correctly
-        const resultA = await this.collection.query({ category: 'A' }).exec();
-        const resultB = await this.collection.query({ category: 'B' }).exec();
-        const resultC = await this.collection.query({ category: 'C' }).exec();
+        const resultA = (await collection.query({ category: 'A' }).exec()) as ApiResult<QueryData>;
+        const resultB = (await collection.query({ category: 'B' }).exec()) as ApiResult<QueryData>;
+        const resultC = (await collection.query({ category: 'C' }).exec()) as ApiResult<QueryData>;
 
         assert.isSuccess(resultA);
         assert.isSuccess(resultB);
@@ -467,7 +544,7 @@ class CRUDTests extends TestRunner {
         // Test data integrity with mixed operations (run sequentially to avoid timeout)
 
         // Batch 1: Inserts (new documents)
-        const inserts = await this.collection.insertMany([
+        const inserts = await collection.insertMany([
           { name: 'MixedTest0', value: 0 },
           { name: 'MixedTest1', value: 1 },
           { name: 'MixedTest2', value: 2 }
@@ -475,21 +552,21 @@ class CRUDTests extends TestRunner {
         assert.isSuccess(inserts);
 
         // Batch 2: Updates on those documents
-        const update0 = await this.collection.update({ name: 'MixedTest0' }).UpdateOne({ updated: true, value: 10 });
-        const update1 = await this.collection.update({ name: 'MixedTest1' }).UpdateOne({ updated: true, value: 20 });
-        const update2 = await this.collection.update({ name: 'MixedTest2' }).UpdateOne({ updated: true, value: 30 });
+        const update0 = await collection.update({ name: 'MixedTest0' }).UpdateOne({ updated: true, value: 10 });
+        const update1 = await collection.update({ name: 'MixedTest1' }).UpdateOne({ updated: true, value: 20 });
+        const update2 = await collection.update({ name: 'MixedTest2' }).UpdateOne({ updated: true, value: 30 });
 
         assert.isSuccess(update0);
         assert.isSuccess(update1);
         assert.isSuccess(update2);
 
         // Verify data integrity - no corruption
-        const result = await this.collection.query({ name: { $regex: /MixedTest/ } }).exec();
+        const result = (await collection.query({ name: { $regex: /MixedTest/ } }).exec()) as ApiResult<QueryData>;
         assert.isSuccess(result);
         assert.equal(result.data.documents.length, 3);
 
         // All should have updated=true
-        result.data.documents.forEach(doc => {
+        result.data.documents.forEach((doc) => {
           assert.equal(doc.updated, true);
         });
 
@@ -498,20 +575,20 @@ class CRUDTests extends TestRunner {
 
       await this.test('Same file concurrent writes - File system integrity', async () => {
         // Create a specific document to target
-        const result = await this.collection.insert({
+        const result = (await collection.insert({
           name: 'SameFileTest',
           version: 0,
           updates: []
-        });
+        })) as ApiResult<InsertData>;
         assert.isSuccess(result);
         const targetId = result.data.documentId;
 
         // Perform 20 concurrent updates to the EXACT same file (reduced from 100)
         // With ACID locks, these will serialize - some may timeout
-        const sameFileUpdates = [];
+        const sameFileUpdates: Promise<unknown>[] = [];
         for (let i = 0; i < 20; i++) {
           sameFileUpdates.push(
-            this.collection
+            collection
               .update({ documentId: targetId })
               .UpdateOne({
                 version: i,
@@ -524,8 +601,8 @@ class CRUDTests extends TestRunner {
         const updateResults = await Promise.all(sameFileUpdates);
 
         // With ACID locks, operations serialize - some may fail/timeout
-        const successCount = updateResults.filter(r => 'data' in r).length;
-        const failCount = updateResults.filter(r => !('data' in r)).length;
+        const successCount = updateResults.filter((r) => typeof r === 'object' && r !== null && 'data' in r).length;
+        const failCount = updateResults.filter((r) => !(typeof r === 'object' && r !== null && 'data' in r)).length;
 
         this.log(`Same file updates: ${successCount} succeeded, ${failCount} failed (ACID serialization)`, 'info');
 
@@ -533,9 +610,9 @@ class CRUDTests extends TestRunner {
         assert.isAbove(successCount, 0, 'At least one update should succeed');
 
         // Read the file and verify it's NOT CORRUPTED (this is the key test)
-        const finalDoc = await this.collection
+        const finalDoc = (await collection
           .query({ documentId: targetId })
-          .exec();
+          .exec()) as ApiResult<QueryData>;
 
         assert.isSuccess(finalDoc);
         assert.equal(finalDoc.data.documents.length, 1, 'Document should still exist');
@@ -550,7 +627,7 @@ class CRUDTests extends TestRunner {
       });
 
       await this.test('Concurrent UpdateOne and deleteOne on the same document - no corruption either way', async () => {
-        const insertResult = await this.collection.insert({ name: 'UpdateDeleteRace', counter: 0 });
+        const insertResult = (await collection.insert({ name: 'UpdateDeleteRace', counter: 0 })) as ApiResult<InsertData>;
         assert.isSuccess(insertResult);
         const targetId = insertResult.data.documentId;
 
@@ -561,18 +638,21 @@ class CRUDTests extends TestRunner {
         // afterwards) - either outcome is acceptable, but neither should throw an
         // unhandled error, hang, or leave a corrupted/partial file.
         const [updateResult, deleteResult] = await Promise.all([
-          this.collection.update({ documentId: targetId }).UpdateOne({ counter: 1 }),
-          this.collection.delete({ documentId: targetId }).deleteOne()
+          collection.update({ documentId: targetId }).UpdateOne({ counter: 1 }),
+          collection.delete({ documentId: targetId }).deleteOne()
         ]);
 
-        this.log(`     Update: ${'data' in updateResult ? 'succeeded' : 'failed'}, Delete: ${'data' in deleteResult ? 'succeeded' : 'failed'}`, 'gray');
+        const updateOk = typeof updateResult === 'object' && updateResult !== null && 'data' in updateResult;
+        const deleteOk = typeof deleteResult === 'object' && deleteResult !== null && 'data' in deleteResult;
+
+        this.log(`     Update: ${updateOk ? 'succeeded' : 'failed'}, Delete: ${deleteOk ? 'succeeded' : 'failed'}`, 'gray');
 
         // At least one of the two must have observed a real, non-crashing outcome.
-        assert.ok('data' in updateResult || 'data' in deleteResult, 'At least one of update/delete should complete');
+        assert.ok(updateOk || deleteOk, 'At least one of update/delete should complete');
 
         // Whatever the final state is, it must be internally consistent: either the
         // document is gone, or it exists as valid, uncorrupted data.
-        const finalState = await this.collection.query({ documentId: targetId }).exec();
+        const finalState = (await collection.query({ documentId: targetId }).exec()) as ApiResult<QueryData>;
         assert.isSuccess(finalState);
         if (finalState.data.documents.length > 0) {
           const doc = finalState.data.documents[0];
@@ -588,14 +668,14 @@ class CRUDTests extends TestRunner {
     // DELETE Tests
     await this.describe('DELETE Operations', async () => {
       // Add test data for deletion
-      await this.collection.insertMany([
+      await collection.insertMany([
         { name: 'DeleteMe1', age: 100 },
         { name: 'DeleteMe2', age: 100 },
         { name: 'DeleteMe3', age: 100 }
       ]);
 
       await this.test('Delete single document', async () => {
-        const result = await this.collection
+        const result = await collection
           .delete({ name: 'DeleteMe1' })
           .deleteOne();
 
@@ -603,7 +683,7 @@ class CRUDTests extends TestRunner {
       });
 
       await this.test('Delete multiple documents', async () => {
-        const result = await this.collection
+        const result = await collection
           .delete({ name: { $regex: /DeleteMe/ } })
           .deleteMany();
 
@@ -611,50 +691,50 @@ class CRUDTests extends TestRunner {
       });
 
       await this.test('Verify deletion', async () => {
-        const result = await this.collection
+        const result = (await collection
           .query({ name: { $regex: /DeleteMe/ } })
-          .exec();
+          .exec()) as ApiResult<QueryData>;
 
         assert.isSuccess(result);
         assert.equal(result.data.documents.length, 0);
       });
 
       await this.test('Delete with $nin operator excludes matching documents', async () => {
-        await this.collection.insertMany([
+        await collection.insertMany([
           { name: 'NinUser1', status: 'x', tag: 'nin-test' },
           { name: 'NinUser2', status: 'y', tag: 'nin-test' },
           { name: 'NinUser3', status: 'z', tag: 'nin-test' }
         ]);
 
-        const result = await this.collection
+        const result = (await collection
           .delete({ tag: 'nin-test', status: { $nin: ['x', 'y'] } })
-          .deleteMany();
+          .deleteMany()) as ApiResult<DeleteManyData>;
 
         assert.isSuccess(result);
         assert.equal(result.data.deleteData.length, 1, 'Should delete only the document with status "z"');
 
-        const remaining = await this.collection
+        const remaining = (await collection
           .query({ tag: 'nin-test' })
           .Limit(10)
-          .exec();
+          .exec()) as ApiResult<QueryData>;
         assert.isSuccess(remaining);
         assert.equal(remaining.data.documents.length, 2, 'The two excluded documents (status x, y) should remain');
       });
 
       await this.test('deleteOne/deleteMany on a query matching nothing return an error, not a false success', async () => {
-        const oneResult = await this.collection
+        const oneResult = await collection
           .delete({ name: 'NoSuchUserAtAll' })
           .deleteOne();
         assert.isError(oneResult, 'deleteOne with no matching document should return an error');
 
-        const manyResult = await this.collection
+        const manyResult = await collection
           .delete({ name: 'NoSuchUserAtAll' })
           .deleteMany();
         assert.isError(manyResult, 'deleteMany with no matching documents should return an error');
       });
 
       await this.test('deleteOne with directory traversal in documentId safely fails without escaping directory (SEC-16)', async () => {
-        const result = await this.collection
+        const result = await collection
           .delete({ documentId: '../../traversal_test' })
           .deleteOne();
         assert.isError(result, 'deleteOne with path traversal should return an error');
@@ -664,7 +744,7 @@ class CRUDTests extends TestRunner {
     // Index Tests
     await this.describe('Index Operations', async () => {
       await this.test('List indexes returns the indexes created in setUp', async () => {
-        const result = await this.collection.getIndexes();
+        const result = (await collection.getIndexes()) as ApiResult<IndexEntry[]>;
 
         assert.isSuccess(result);
         const fieldNames = result.data.map((entry) => entry.indexFieldName);
@@ -674,16 +754,16 @@ class CRUDTests extends TestRunner {
       });
 
       await this.test('Newly created index appears in the list', async () => {
-        await this.collection.newIndex('city');
-        const result = await this.collection.getIndexes();
+        await collection.newIndex('city');
+        const result = (await collection.getIndexes()) as ApiResult<IndexEntry[]>;
 
         assert.isSuccess(result);
         assert.includes(result.data.map((entry) => entry.indexFieldName), 'city');
       });
 
       await this.test('Dropped index no longer appears in the list', async () => {
-        await this.collection.dropIndex('city');
-        const result = await this.collection.getIndexes();
+        await collection.dropIndex('city');
+        const result = (await collection.getIndexes()) as ApiResult<IndexEntry[]>;
 
         assert.isSuccess(result);
         assert.ok(
@@ -698,11 +778,11 @@ class CRUDTests extends TestRunner {
         fs.writeFileSync(outsideVictim, 'protected content');
 
         // Attempt newIndex with path traversal
-        await this.collection.newIndex('../../traversal_escape');
+        await collection.newIndex('../../traversal_escape');
         assert.ok(!fs.existsSync(outsideTarget), 'newIndex must not write outside indexes directory');
 
         // Attempt dropIndex with path traversal targeting the existing file outside
-        await this.collection.dropIndex('../../traversal_victim');
+        await collection.dropIndex('../../traversal_victim');
         assert.ok(fs.existsSync(outsideVictim), 'dropIndex must not delete file outside indexes directory');
 
         // Clean up victim file
@@ -719,10 +799,10 @@ class CRUDTests extends TestRunner {
         'TestDatabase',
         'CountCollection'
       );
-      let countCollection = null;
+      let countCollection: CollectionInstance | null = null;
 
       await this.test('totalDocuments counts only documents, not index files', async () => {
-        countCollection = await this.testDB.createCollection('CountCollection');
+        countCollection = await testDB.createCollection('CountCollection');
         await countCollection.newIndex('name', 'age');
         await countCollection.insertMany([
           { name: 'A', age: 1 },
@@ -730,7 +810,7 @@ class CRUDTests extends TestRunner {
           { name: 'C', age: 3 }
         ]);
 
-        const result = await countCollection.totalDocuments();
+        const result = (await countCollection.totalDocuments()) as ApiResult<TotalData>;
         assert.isSuccess(result);
         assert.equal(result.data.total, 3, 'totalDocuments should report 3');
       });
@@ -738,9 +818,6 @@ class CRUDTests extends TestRunner {
       await this.test('Dashboard collection list counts match the real document count', async () => {
         // Same helper the GUI's /api/collection/all endpoint uses - it used to
         // count every file recursively and reported 9 for these 3 documents.
-        const countDocumentsInFolder =
-          require('../../../lib/server/helper/documentCounterInFolder.helper.js').default;
-
         assert.ok(
           fs.existsSync(path.join(collectionPath, 'indexes')),
           'Collection folder should contain an indexes/ subfolder for this test to be meaningful'
@@ -751,14 +828,13 @@ class CRUDTests extends TestRunner {
 
     await this.describe('FileManager Security & Integrity', async () => {
       await this.test('GetFileSize returns accurate size and preserves strict file permissions without chmod tampering', async () => {
-        const FileManager = require('../../../lib/engine/Filesystem/FileManager.js').default;
         const fileManager = new FileManager();
         const testFilePath = path.join(this.testDir, 'secure-test.txt');
         const content = 'AxioDB secure file inspection test';
         fs.writeFileSync(testFilePath, content, { mode: 0o600 });
 
         const beforeStat = fs.statSync(testFilePath);
-        const res = await fileManager.GetFileSize(testFilePath);
+        const res = (await fileManager.GetFileSize(testFilePath)) as ApiResult<number>;
         assert.isSuccess(res);
         assert.equal(res.data, Buffer.byteLength(content));
 
@@ -770,7 +846,6 @@ class CRUDTests extends TestRunner {
       });
 
       await this.test('FolderManager.UnlockDirectory applies restrictive permissions (0o750) and prevents world-writable access', async () => {
-        const FolderManager = require('../../../lib/engine/Filesystem/FolderManager.js').default;
         const folderManager = new FolderManager();
         const testUnlockDir = path.join(this.testDir, 'secure-unlock-dir');
         fs.mkdirSync(testUnlockDir, { recursive: true, mode: 0o700 });
@@ -787,7 +862,6 @@ class CRUDTests extends TestRunner {
       });
 
       await this.test('FileManager.ReadLines reads valid files and cleanly handles non-existent or unreadable targets (SEC-30)', async () => {
-        const FileManager = require('../../../lib/engine/Filesystem/FileManager.js').default;
         const fileManager = new FileManager();
 
         // 1. Valid file with whitespace and empty lines
@@ -815,17 +889,17 @@ class CRUDTests extends TestRunner {
       });
 
       await this.test('Corrupted or malformed .axiodb file in collection does not crash queries or totalDocuments', async () => {
-        const corruptFilePath = path.join(this.collection.getCollectionPath(), 'MALFORMED_DOC.axiodb');
+        const corruptFilePath = path.join(collection.getCollectionPath(), 'MALFORMED_DOC.axiodb');
         fs.writeFileSync(corruptFilePath, '{"broken_json_content": true, missing_close_bracket: ', 'utf8');
 
         try {
-          const totalRes = await this.collection.totalDocuments();
+          const totalRes = await collection.totalDocuments();
           assert.isSuccess(totalRes);
 
-          const validQuery = await this.collection.query({ name: 'InsertTest' }).exec();
+          const validQuery = await collection.query({ name: 'InsertTest' }).exec();
           assert.isSuccess(validQuery);
 
-          const allDocs = await this.collection.query({}).exec();
+          const allDocs = (await collection.query({}).exec()) as ApiResult<QueryData>;
           assert.isSuccess(allDocs);
           assert.ok(Array.isArray(allDocs.data.documents));
         } finally {
@@ -837,12 +911,10 @@ class CRUDTests extends TestRunner {
     });
 
     await this.describe('Tar & Archive Security (SEC-22)', async () => {
-      const zlib = require('zlib');
-      const { pipeline } = require('node:stream/promises');
-      const TarHelper = require('../../../lib/Helper/Tar.helper.js').default;
-      const { unzipFile, UnsafeArchiveError, tarGzFolder } = require('../../../lib/utility/ZipUnzip.utils.js');
-
-      function encodeTarHeaderWithTypeflag(entry, typeflag) {
+      function encodeTarHeaderWithTypeflag(
+        entry: { name: string; size: number; type: 'File' | 'Directory' },
+        typeflag: string | number
+      ): Buffer {
         const header = TarHelper.encodeHeader(entry);
         header.fill(0x20, 148, 156);
         header[156] = typeof typeflag === 'string' ? typeflag.charCodeAt(0) : typeflag;
@@ -864,10 +936,10 @@ class CRUDTests extends TestRunner {
         );
 
         const extractor = TarHelper.createExtractor(testExtractDir);
-        let errorCaught = null;
+        let errorCaught: Error | null = null;
 
-        await new Promise((resolve) => {
-          extractor.on('error', (err) => {
+        await new Promise<void>((resolve) => {
+          extractor.on('error', (err: Error) => {
             errorCaught = err;
             resolve();
           });
@@ -880,9 +952,10 @@ class CRUDTests extends TestRunner {
         });
 
         assert.ok(errorCaught !== null, 'Extractor should emit an error on symlink typeflag');
+        const caughtErr = errorCaught as Error | null;
         assert.ok(
-          errorCaught.message.includes('Unsupported or unsafe tar entry type: 0x32'),
-          `Error message should indicate unsafe typeflag: ${errorCaught ? errorCaught.message : ''}`
+          caughtErr !== null && caughtErr.message.includes('Unsupported or unsafe tar entry type: 0x32'),
+          `Error message should indicate unsafe typeflag: ${caughtErr ? caughtErr.message : ''}`
         );
         assert.ok(
           !fs.existsSync(path.join(testExtractDir, 'symlink.txt')),
@@ -910,21 +983,22 @@ class CRUDTests extends TestRunner {
         gzip.end();
         await pipePromise;
 
-        let failed = null;
+        let failed: unknown = null;
         try {
           await unzipFile(testArchive, testDest);
-        } catch (err) {
+        } catch (err: unknown) {
           failed = err;
         }
 
         assert.ok(failed !== null, 'unzipFile must throw when encountering a symlink entry');
+        const failedErr = failed as Error;
         assert.ok(
-          failed instanceof UnsafeArchiveError || (failed && failed.name === 'UnsafeArchiveError'),
-          `Should throw UnsafeArchiveError, got ${failed ? failed.name : 'null'}`
+          failed instanceof UnsafeArchiveError || (failedErr && failedErr.name === 'UnsafeArchiveError'),
+          `Should throw UnsafeArchiveError, got ${failedErr ? failedErr.name : 'null'}`
         );
         assert.ok(
-          failed.message.includes('Unsupported or unsafe tar entry type: 0x32'),
-          `Error message should mention unsafe typeflag: ${failed ? failed.message : ''}`
+          failedErr.message.includes('Unsupported or unsafe tar entry type: 0x32'),
+          `Error message should mention unsafe typeflag: ${failedErr ? failedErr.message : ''}`
         );
         assert.ok(
           !fs.existsSync(path.join(testDest, 'symlink_target.txt')),
@@ -951,21 +1025,22 @@ class CRUDTests extends TestRunner {
         gzip.end();
         await pipePromise;
 
-        let failed = null;
+        let failed: unknown = null;
         try {
           await unzipFile(testArchive, testDest);
-        } catch (err) {
+        } catch (err: unknown) {
           failed = err;
         }
 
         assert.ok(failed !== null, 'unzipFile must throw on spoofed directory with symlink typeflag');
+        const failedErr = failed as Error;
         assert.ok(
-          failed instanceof UnsafeArchiveError || (failed && failed.name === 'UnsafeArchiveError'),
-          `Should throw UnsafeArchiveError, got ${failed ? failed.name : 'null'}`
+          failed instanceof UnsafeArchiveError || (failedErr && failedErr.name === 'UnsafeArchiveError'),
+          `Should throw UnsafeArchiveError, got ${failedErr ? failedErr.name : 'null'}`
         );
         assert.ok(
-          failed.message.includes('Unsupported or unsafe tar entry type: 0x32'),
-          `Error message should mention unsafe typeflag: ${failed ? failed.message : ''}`
+          failedErr.message.includes('Unsupported or unsafe tar entry type: 0x32'),
+          `Error message should mention unsafe typeflag: ${failedErr ? failedErr.message : ''}`
         );
         assert.ok(
           !fs.existsSync(path.join(testDest, 'spoofed_dir')),
@@ -992,17 +1067,18 @@ class CRUDTests extends TestRunner {
           gzip.end();
           await pipePromise;
 
-          let failed = null;
+          let failed: unknown = null;
           try {
             await unzipFile(testArchive, testDest);
-          } catch (err) {
+          } catch (err: unknown) {
             failed = err;
           }
 
           assert.ok(failed !== null, `unzipFile must throw for typeflag 0x${flag.toString(16)}`);
+          const failedErr = failed as Error;
           assert.ok(
-            failed.message.includes(`Unsupported or unsafe tar entry type: 0x${flag.toString(16)}`),
-            `Error message should mention unsafe typeflag: ${failed ? failed.message : ''}`
+            failedErr.message.includes(`Unsupported or unsafe tar entry type: 0x${flag.toString(16)}`),
+            `Error message should mention unsafe typeflag: ${failedErr ? failedErr.message : ''}`
           );
         }
       });
@@ -1011,10 +1087,10 @@ class CRUDTests extends TestRunner {
         const nonExistentFolder = path.join(this.testDir, 'non-existent-source-folder');
         const outArchive = path.join(this.testDir, 'failed-archive.tar.gz');
 
-        let error = null;
+        let error: unknown = null;
         try {
           await tarGzFolder(nonExistentFolder, outArchive);
-        } catch (err) {
+        } catch (err: unknown) {
           error = err;
         }
 
@@ -1029,7 +1105,7 @@ class CRUDTests extends TestRunner {
     // Directory Lock Tests
     await this.describe('Directory PID Lock', async () => {
       await this.test('Lock file is excluded from instance database listings', async () => {
-        const info = await this.dbInstance.getInstanceInfo();
+        const info = (await dbInstance.getInstanceInfo()) as ApiResult<InstanceInfoData>;
         const listed = info.data.ListOfDatabases;
         assert.includes(listed, 'TestDatabase', 'real database should be listed');
         assert.ok(
@@ -1051,7 +1127,7 @@ class CRUDTests extends TestRunner {
             }
           })();
         `;
-        const runtime = process.versions?.bun ? 'bun' : (process.execPath || 'node');
+        const runtime = (process.versions as Record<string, string | undefined>)?.bun ? 'bun' : (process.execPath || 'node');
         const stdout = execFileSync(runtime, ['-e', script], {
           cwd: path.resolve(__dirname, '../../..'),
           encoding: 'utf8',
@@ -1059,7 +1135,7 @@ class CRUDTests extends TestRunner {
         const line = stdout.split('\n').find((l) => l.startsWith('LOCK_STATUS='));
         assert.exists(line, 'child process should output a lock status');
         assert.ok(
-          line.includes(`Database directory is locked by another running process (PID: ${process.pid})`),
+          line!.includes(`Database directory is locked by another running process (PID: ${process.pid})`),
           `Expected lock error mentioning PID ${process.pid}, got: ${line}`
         );
       });
@@ -1095,7 +1171,7 @@ class CRUDTests extends TestRunner {
             }
           })();
         `;
-        const runtime = process.versions?.bun ? 'bun' : (process.execPath || 'node');
+        const runtime = (process.versions as Record<string, string | undefined>)?.bun ? 'bun' : (process.execPath || 'node');
         const stdout = execFileSync(runtime, ['-e', script], {
           cwd: path.resolve(__dirname, '../../..'),
           encoding: 'utf8',
@@ -1157,10 +1233,10 @@ class CRUDTests extends TestRunner {
 
     // Vector & Semantic Search Operations
     await this.describe('Vector & Semantic Search Operations', async () => {
-      let vectorColl;
+      let vectorColl: CollectionInstance | null = null;
 
       await this.test('Setup vector collection with known embeddings and mixed documents', async () => {
-        vectorColl = await this.testDB.createCollection('VectorTestColl');
+        vectorColl = await testDB.createCollection('VectorTestColl');
         assert.exists(vectorColl);
 
         // Valid embedding documents (dimension = 3)
@@ -1177,20 +1253,20 @@ class CRUDTests extends TestRunner {
       });
 
       await this.test('Cosine similarity search ranks closest document first with _score', async () => {
-        const res = await vectorColl.vectorSearch('vec', [1, 0, 0], { topK: 3 });
+        const res = (await vectorColl!.vectorSearch('vec', [1, 0, 0], { topK: 3 })) as ApiResult<QueryData>;
         assert.isSuccess(res);
         const docs = res.data.documents;
         assert.isAbove(docs.length, 0);
         assert.equal(docs[0].title, 'DocX');
-        assert.ok(Math.abs(docs[0]._score - 1.0) < 0.001);
+        assert.ok(Math.abs((docs[0]._score as number) - 1.0) < 0.001);
         assert.equal(docs[1].title, 'DocY');
-        assert.ok(Math.abs(docs[1]._score - 0.7071) < 0.01);
+        assert.ok(Math.abs((docs[1]._score as number) - 0.7071) < 0.01);
         assert.equal(docs[2].title, 'DocZ');
-        assert.ok(Math.abs(docs[2]._score - 0.0) < 0.001);
+        assert.ok(Math.abs((docs[2]._score as number) - 0.0) < 0.001);
       });
 
       await this.test('Mixed documents without valid embeddings are safely skipped without errors', async () => {
-        const res = await vectorColl.vectorSearch('vec', [1, 0, 0], { topK: 10 });
+        const res = (await vectorColl!.vectorSearch('vec', [1, 0, 0], { topK: 10 })) as ApiResult<QueryData>;
         assert.isSuccess(res);
         const docs = res.data.documents;
         // Only DocX, DocY, DocZ have valid 3-dim vectors
@@ -1205,10 +1281,10 @@ class CRUDTests extends TestRunner {
 
       await this.test('Hybrid search: normal query filter + vector search combined', async () => {
         // Only category === "ai" should be considered (excludes DocZ which is "web")
-        const res = await vectorColl
+        const res = (await vectorColl!
           .query({ category: 'ai' })
           .vectorSearch('vec', [1, 0, 0], { topK: 5 })
-          .exec();
+          .exec()) as ApiResult<QueryData>;
         assert.isSuccess(res);
         const docs = res.data.documents;
         assert.equal(docs.length, 2);
@@ -1217,7 +1293,7 @@ class CRUDTests extends TestRunner {
       });
 
       await this.test('minScore filter excludes results below similarity threshold', async () => {
-        const res = await vectorColl.vectorSearch('vec', [1, 0, 0], { minScore: 0.9 });
+        const res = (await vectorColl!.vectorSearch('vec', [1, 0, 0], { minScore: 0.9 })) as ApiResult<QueryData>;
         assert.isSuccess(res);
         const docs = res.data.documents;
         assert.equal(docs.length, 1);
@@ -1225,76 +1301,76 @@ class CRUDTests extends TestRunner {
       });
 
       await this.test('Dot product and Euclidean distance metrics', async () => {
-        const dotRes = await vectorColl.vectorSearch('vec', [1, 0, 0], { metric: 'dot', topK: 1 });
+        const dotRes = (await vectorColl!.vectorSearch('vec', [1, 0, 0], { metric: 'dot', topK: 1 })) as ApiResult<QueryData>;
         assert.isSuccess(dotRes);
         assert.equal(dotRes.data.documents[0].title, 'DocX');
 
-        const eucRes = await vectorColl.vectorSearch('vec', [1, 0, 0], { metric: 'euclidean', topK: 1 });
+        const eucRes = (await vectorColl!.vectorSearch('vec', [1, 0, 0], { metric: 'euclidean', topK: 1 })) as ApiResult<QueryData>;
         assert.isSuccess(eucRes);
         assert.equal(eucRes.data.documents[0].title, 'DocX');
-        assert.ok(Math.abs(eucRes.data.documents[0]._score - 0.0) < 0.001);
+        assert.ok(Math.abs((eucRes.data.documents[0]._score as number) - 0.0) < 0.001);
       });
 
       await this.test('Vector search on empty collection returns empty array gracefully', async () => {
-        const emptyColl = await this.testDB.createCollection('EmptyVectorColl');
-        const res = await emptyColl.vectorSearch('vec', [1, 2, 3], { topK: 5 });
+        const emptyColl = await testDB.createCollection('EmptyVectorColl');
+        const res = (await emptyColl.vectorSearch('vec', [1, 2, 3], { topK: 5 })) as ApiResult<QueryData>;
         assert.isSuccess(res);
         assert.equal(res.data.documents.length, 0);
       });
 
       await this.test('Validation rejects invalid vector parameters with informative errors', async () => {
-        let errEmptyField = null;
+        let errEmptyField: Error | null = null;
         try {
-          vectorColl.query({}).vectorSearch('', [1, 2, 3]);
-        } catch (e) {
-          errEmptyField = e;
+          vectorColl!.query({}).vectorSearch('', [1, 2, 3]);
+        } catch (e: unknown) {
+          errEmptyField = e instanceof Error ? e : new Error(String(e));
         }
         assert.exists(errEmptyField);
-        assert.ok(errEmptyField.message.includes('non-empty string'));
+        assert.ok(errEmptyField!.message.includes('non-empty string'));
 
-        let errEmptyVec = null;
+        let errEmptyVec: Error | null = null;
         try {
-          vectorColl.query({}).vectorSearch('vec', []);
-        } catch (e) {
-          errEmptyVec = e;
+          vectorColl!.query({}).vectorSearch('vec', []);
+        } catch (e: unknown) {
+          errEmptyVec = e instanceof Error ? e : new Error(String(e));
         }
         assert.exists(errEmptyVec);
-        assert.ok(errEmptyVec.message.includes('non-empty array'));
+        assert.ok(errEmptyVec!.message.includes('non-empty array'));
 
-        let errNaNVec = null;
+        let errNaNVec: Error | null = null;
         try {
-          vectorColl.query({}).vectorSearch('vec', [1, NaN, 3]);
-        } catch (e) {
-          errNaNVec = e;
+          vectorColl!.query({}).vectorSearch('vec', [1, NaN, 3]);
+        } catch (e: unknown) {
+          errNaNVec = e instanceof Error ? e : new Error(String(e));
         }
         assert.exists(errNaNVec);
-        assert.ok(errNaNVec.message.includes('finite numbers'));
+        assert.ok(errNaNVec!.message.includes('finite numbers'));
 
-        let errBadTopK = null;
+        let errBadTopK: Error | null = null;
         try {
-          vectorColl.query({}).vectorSearch('vec', [1, 2, 3], { topK: -5 });
-        } catch (e) {
-          errBadTopK = e;
+          vectorColl!.query({}).vectorSearch('vec', [1, 2, 3], { topK: -5 });
+        } catch (e: unknown) {
+          errBadTopK = e instanceof Error ? e : new Error(String(e));
         }
         assert.exists(errBadTopK);
-        assert.ok(errBadTopK.message.includes('positive integer'));
+        assert.ok(errBadTopK!.message.includes('positive integer'));
 
-        let errBadMetric = null;
+        let errBadMetric: Error | null = null;
         try {
-          vectorColl.query({}).vectorSearch('vec', [1, 2, 3], { metric: 'invalid_metric' });
-        } catch (e) {
-          errBadMetric = e;
+          vectorColl!.query({}).vectorSearch('vec', [1, 2, 3], { metric: 'invalid_metric' as 'cosine' });
+        } catch (e: unknown) {
+          errBadMetric = e instanceof Error ? e : new Error(String(e));
         }
         assert.exists(errBadMetric);
-        assert.ok(errBadMetric.message.includes('Unsupported metric'));
+        assert.ok(errBadMetric!.message.includes('Unsupported metric'));
       });
 
       await this.test('Worker-accelerated vector search (>150 docs) in parallel threads', async () => {
-        const workerVecColl = await this.testDB.createCollection('WorkerVectorColl');
+        const workerVecColl = await testDB.createCollection('WorkerVectorColl');
         assert.exists(workerVecColl);
 
         // Generate 180 documents (> 150 threshold to trigger WorkerPool)
-        const docsToInsert = [];
+        const docsToInsert: Record<string, unknown>[] = [];
         for (let i = 0; i < 180; i++) {
           if (i === 42) {
             docsToInsert.push({ idx: i, title: 'TargetHero', status: 'active', vec: [1, 0, 0] });
@@ -1318,18 +1394,18 @@ class CRUDTests extends TestRunner {
         assert.isSuccess(insertRes);
 
         // 1. Pure vector search across worker threads
-        const pureRes = await workerVecColl.vectorSearch('vec', [1, 0, 0], { topK: 3 });
+        const pureRes = (await workerVecColl.vectorSearch('vec', [1, 0, 0], { topK: 3 })) as ApiResult<QueryData>;
         assert.isSuccess(pureRes);
         const pureDocs = pureRes.data.documents;
         assert.equal(pureDocs.length, 3);
         assert.equal(pureDocs[0].title, 'TargetHero');
-        assert.ok(Math.abs(pureDocs[0]._score - 1.0) < 0.001);
+        assert.ok(Math.abs((pureDocs[0]._score as number) - 1.0) < 0.001);
 
         // 2. Hybrid search across worker threads (query + vector)
-        const hybridRes = await workerVecColl
+        const hybridRes = (await workerVecColl
           .query({ status: 'active' })
           .vectorSearch('vec', [1, 0, 0], { topK: 2 })
-          .exec();
+          .exec()) as ApiResult<QueryData>;
         assert.isSuccess(hybridRes);
         const hybridDocs = hybridRes.data.documents;
         assert.equal(hybridDocs.length, 2);
@@ -1337,13 +1413,13 @@ class CRUDTests extends TestRunner {
         assert.equal(hybridDocs[0].status, 'active');
 
         // 3. Euclidean distance in worker threads
-        const eucRes = await workerVecColl.vectorSearch('vec', [1, 0, 0], { metric: 'euclidean', topK: 1 });
+        const eucRes = (await workerVecColl.vectorSearch('vec', [1, 0, 0], { metric: 'euclidean', topK: 1 })) as ApiResult<QueryData>;
         assert.isSuccess(eucRes);
         assert.equal(eucRes.data.documents[0].title, 'TargetHero');
-        assert.ok(Math.abs(eucRes.data.documents[0]._score - 0.0) < 0.001);
+        assert.ok(Math.abs((eucRes.data.documents[0]._score as number) - 0.0) < 0.001);
 
         // 4. Worker thread edge case safety: verify bad vectors, strings, dim mismatches were skipped
-        const allVecDocs = await workerVecColl.vectorSearch('vec', [1, 0, 0]);
+        const allVecDocs = (await workerVecColl.vectorSearch('vec', [1, 0, 0])) as ApiResult<QueryData>;
         assert.isSuccess(allVecDocs);
         const returnedTitles = allVecDocs.data.documents.map((d) => d.title);
         assert.ok(!returnedTitles.includes('CorruptedVecDoc'));
@@ -1353,4 +1429,4 @@ class CRUDTests extends TestRunner {
   }
 }
 
-module.exports = CRUDTests;
+export = CRUDTests;

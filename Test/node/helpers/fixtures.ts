@@ -1,14 +1,42 @@
-/* eslint-disable no-undef */
+import * as fs from 'fs';
+
 /**
  * Test data fixtures and generators for AxioDB tests
  */
+
+interface SampleUser {
+  name: string;
+  email: string;
+  age: number;
+  active: boolean;
+  score: number;
+  createdAt: string;
+}
+
+interface SampleProduct {
+  name: string;
+  category: string;
+  price: number;
+  stock: number;
+  rating: number;
+  inStock: boolean;
+}
+
+interface SampleOrder {
+  orderId: string;
+  userId: string;
+  total: number;
+  status: string;
+  items: number;
+  createdAt: string;
+}
 
 const fixtures = {
   /**
    * Generate sample users
    */
-  generateUsers(count = 100, startIndex = 0) {
-    const users = [];
+  generateUsers(count = 100, startIndex = 0): SampleUser[] {
+    const users: SampleUser[] = [];
     const firstNames = ['Alice', 'Bob', 'Charlie', 'Diana', 'Eve', 'Frank', 'Grace', 'Henry', 'Ivy', 'Jack'];
     const domains = ['example.com', 'test.org', 'demo.io', 'sample.net'];
 
@@ -31,8 +59,8 @@ const fixtures = {
   /**
    * Generate sample products
    */
-  generateProducts(count = 50) {
-    const products = [];
+  generateProducts(count = 50): SampleProduct[] {
+    const products: SampleProduct[] = [];
     const categories = ['Electronics', 'Clothing', 'Books', 'Home', 'Sports'];
     const adjectives = ['Premium', 'Basic', 'Pro', 'Ultra', 'Lite'];
 
@@ -54,8 +82,8 @@ const fixtures = {
   /**
    * Generate sample orders
    */
-  generateOrders(count = 30) {
-    const orders = [];
+  generateOrders(count = 30): SampleOrder[] {
+    const orders: SampleOrder[] = [];
     const statuses = ['pending', 'processing', 'shipped', 'delivered', 'cancelled'];
 
     for (let i = 0; i < count; i++) {
@@ -74,7 +102,7 @@ const fixtures = {
   /**
    * Get a single sample user
    */
-  sampleUser(index = 0) {
+  sampleUser(_index = 0): SampleUser {
     return this.generateUsers(1)[0];
   },
 
@@ -82,7 +110,6 @@ const fixtures = {
    * Get sample data for specific test scenarios
    */
   scenarios: {
-    // For testing exact match queries
     exactMatch: {
       data: [
         { name: 'UniqueUser', email: 'unique@test.com', age: 25 },
@@ -95,7 +122,6 @@ const fixtures = {
       }
     },
 
-    // For testing range queries
     rangeQuery: {
       data: Array.from({ length: 20 }, (_, i) => ({
         name: `User${i}`,
@@ -108,7 +134,6 @@ const fixtures = {
       }
     },
 
-    // For testing $in operator
     inOperator: {
       data: [
         { name: 'Alice', status: 'active' },
@@ -121,7 +146,6 @@ const fixtures = {
       }
     },
 
-    // For testing transactions
     transaction: {
       initial: [
         { name: 'TxUser1', balance: 100 },
@@ -138,12 +162,11 @@ const fixtures = {
   /**
    * Cleanup utility - removes test directories
    */
-  async cleanupTestDir(testDir) {
-    const fs = require('fs');
+  async cleanupTestDir(testDir: string): Promise<void> {
     if (fs.existsSync(testDir)) {
       fs.rmSync(testDir, { recursive: true, force: true });
     }
   }
 };
 
-module.exports = fixtures;
+export = fixtures;

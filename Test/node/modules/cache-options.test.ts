@@ -1,17 +1,33 @@
-/* eslint-disable @typescript-eslint/no-require-imports */
-/* eslint-disable no-undef */
-
-const TestRunner = require('../helpers/TestRunner');
-const { assert } = require('../helpers/assertions');
-const fs = require('fs');
-const path = require('path');
-const { execFileSync } = require('child_process');
-
-const { AxioDB, InstanceTypes } = require('../../../axiodb.js');
+import * as fs from 'fs';
+import * as path from 'path';
+import { execFileSync } from 'child_process';
+import TestRunner = require('../helpers/TestRunner');
+import { assert } from '../helpers/assertions';
+import { AxioDB, InstanceTypes } from '../../../axiodb.js';
 
 const InMemoryCache = InstanceTypes.InMemoryCache;
 
+type DatabaseInstance = Awaited<ReturnType<AxioDB['createDB']>>;
+type CollectionInstance = Awaited<ReturnType<DatabaseInstance['createCollection']>>;
+
+interface QueryData {
+  documents: Record<string, unknown>[];
+}
+
+interface ApiResult<T = unknown> {
+  status: boolean;
+  statusCode?: number;
+  message?: string;
+  data: T;
+}
+
 class CacheOptionsTests extends TestRunner {
+  private testDir: string;
+  private childDir: string;
+  private dbInstance: AxioDB | null;
+  private testDB: DatabaseInstance | null;
+  private collection: CollectionInstance | null;
+
   constructor() {
     super('InMemoryCache Options Test Suite');
     this.testDir = './Test/TestCacheOptions';
@@ -21,7 +37,7 @@ class CacheOptionsTests extends TestRunner {
     this.collection = null;
   }
 
-  async setUp() {
+  async setUp(): Promise<void> {
     this.log('Setting up test environment...', 'info');
 
     if (fs.existsSync(this.testDir)) {
@@ -36,7 +52,7 @@ class CacheOptionsTests extends TestRunner {
     this.log('Test environment ready', 'success');
   }
 
-  async tearDown() {
+  async tearDown(): Promise<void> {
     this.log('Cleaning up...', 'info');
     for (const dir of [this.testDir, this.childDir]) {
       if (fs.existsSync(dir)) {
@@ -46,14 +62,16 @@ class CacheOptionsTests extends TestRunner {
     this.log('Cleanup complete', 'success');
   }
 
-  async runTests() {
+  async runTests(): Promise<void> {
     await this.describe('InMemoryCache Options', async () => {
       await this.test('Default construction stores and retrieves', async () => {
         const cache = new InMemoryCache();
         await cache.setCache('key-default', 'value');
         const details = await cache.getCacheDetails();
         assert.ok(details, 'getCacheDetails should succeed');
-        assert.equal(details.cacheItemCount, 1, 'entry should be stored');
+        if (details) {
+          assert.equal(details.cacheItemCount, 1, 'entry should be stored');
+        }
         assert.equal(await cache.getCache('key-default'), 'value', 'value should be retrievable');
       });
 
@@ -101,15 +119,19 @@ class CacheOptionsTests extends TestRunner {
       });
 
       await this.test('Housekeeping interval delay is scheduled in milliseconds (cacheClearUp * 1000)', async () => {
-        let capturedDelay = null;
-        let createdTimer = null;
+        let capturedDelay: number | null = null;
+        let createdTimer: ReturnType<typeof setInterval> | null = null;
         const originalSetInterval = global.setInterval;
         try {
-          global.setInterval = function (fn, delay, ...args) {
-            capturedDelay = delay;
+          global.setInterval = ((
+            fn: (...args: unknown[]) => void,
+            delay?: number,
+            ...args: unknown[]
+          ) => {
+            capturedDelay = delay ?? null;
             createdTimer = originalSetInterval(fn, delay, ...args);
             return createdTimer;
-          };
+          }) as typeof setInterval;
           const cache = new InMemoryCache({ cacheClearUp: 45 });
           assert.equal(capturedDelay, 45000, 'housekeeping interval delay must be cacheClearUp in milliseconds');
           assert.ok(cache, 'cache instance created');
@@ -129,8 +151,10 @@ class CacheOptionsTests extends TestRunner {
         assert.equal(await cache.setTempSearchQuery({ q: 1 }), true, 'setTempSearchQuery no-ops');
         const details = await cache.getCacheDetails();
         assert.ok(details, 'getCacheDetails should succeed');
-        assert.equal(details.cacheItemCount, 0, 'nothing is stored');
-        assert.equal(details.tempQueryCount, 0, 'search queries are not tracked');
+        if (details) {
+          assert.equal(details.cacheItemCount, 0, 'nothing is stored');
+          assert.equal(details.tempQueryCount, 0, 'search queries are not tracked');
+        }
       });
 
       await this.test('Two instances are isolated', async () => {
@@ -139,7 +163,8 @@ class CacheOptionsTests extends TestRunner {
         await cacheA.setCache('isolated-key', 'only-a');
         assert.equal(await cacheA.getCache('isolated-key'), 'only-a', 'A sees its own entry');
         assert.equal(await cacheB.getCache('isolated-key'), false, 'B does not see As entry');
-        assert.equal((await cacheB.getCacheDetails()).cacheItemCount, 0, 'B stays empty');
+        const detailsB = await cacheB.getCacheDetails();
+        assert.equal(detailsB ? detailsB.cacheItemCount : -1, 0, 'B stays empty');
       });
 
       await this.test('Invalidation by collection/document/clearAll', async () => {
@@ -174,16 +199,17 @@ class CacheOptionsTests extends TestRunner {
 
     await this.describe('AxioDB instance integration', async () => {
       await this.test('Default instance serves consistent reads across repeated identical queries', async () => {
-        const docs = [];
+        const collection = this.collection!;
+        const docs: { name: string; age: number }[] = [];
         for (let i = 0; i < 5; i++) {
           docs.push({ name: `user-${i}`, age: i * 10 });
         }
         for (const doc of docs) {
-          assert.isSuccess(await this.collection.insert(doc));
+          assert.isSuccess(await collection.insert(doc));
         }
 
-        const first = await this.collection.query({}).exec();
-        const second = await this.collection.query({}).exec();
+        const first = (await collection.query({}).exec()) as ApiResult<QueryData>;
+        const second = (await collection.query({}).exec()) as ApiResult<QueryData>;
         assert.isSuccess(first);
         assert.isSuccess(second);
         assert.deepEqual(first, second, 'cached repeat reads return the same result');
@@ -208,18 +234,18 @@ class CacheOptionsTests extends TestRunner {
             await db.deleteDatabase('DB');
           })();
         `;
-        const runtime = process.versions?.bun ? 'bun' : (process.execPath || 'node');
+        const runtime = (process.versions as Record<string, string | undefined>)?.bun ? 'bun' : (process.execPath || 'node');
         const stdout = execFileSync(runtime, ['-e', script], {
           cwd: path.resolve(__dirname, '../../..'),
           encoding: 'utf8',
         });
         const line = stdout.split('\n').find((l) => l.startsWith('CHILD_RESULT='));
         assert.exists(line, 'child process should report a result');
-        const childResult = JSON.parse(line.split('CHILD_RESULT=')[1]);
+        const childResult = JSON.parse(line!.split('CHILD_RESULT=')[1]) as { ok: boolean };
         assert.equal(childResult.ok, true, 'disabled cache instance reads are correct and repeatable');
       });
     });
   }
 }
 
-module.exports = CacheOptionsTests;
+export = CacheOptionsTests;

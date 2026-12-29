@@ -31,7 +31,7 @@
 
   "instructions": [
     "CRITICAL: Always run 'npm run build' after ANY code change - TypeScript errors in production are unacceptable",
-    "CRITICAL: Update tests in Test/node/modules/ for ANY feature change (crud.test.js, transaction.test.js, read.test.js)",
+    "CRITICAL: Update tests in Test/node/modules/ for ANY feature change (crud.test.ts, transaction.test.ts, read.test.ts)",
     "CRITICAL: Never leave tasks incomplete - Done means: build passes, tests pass, docs updated, no regressions",
     "Follow SOLID principles - Single responsibility, DRY, no code duplication",
     "TypeScript strict mode - No 'any' types, use proper interfaces, null checks, type guards",

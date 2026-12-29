@@ -1,20 +1,51 @@
-/* eslint-disable @typescript-eslint/no-require-imports */
-/* eslint-disable no-undef */
+import * as fs from 'fs';
+import * as path from 'path';
 
-const fs = require('fs');
-const path = require('path');
+import TestRunner = require('../helpers/TestRunner');
+import { assert } from '../helpers/assertions';
 
-const TestRunner = require('../helpers/TestRunner');
-const { assert } = require('../helpers/assertions');
-
-const { withConfirmation, READ_ONLY, ADDITIVE, DESTRUCTIVE } = require('../../../lib/Helper/mcp/McpConfirmation.helper.js');
+import {
+  withConfirmation,
+  READ_ONLY,
+  ADDITIVE,
+  DESTRUCTIVE,
+  type ElicitationServer,
+} from '../../../lib/Helper/mcp/McpConfirmation.helper.js';
 
 const MCP_TOOLS_FILE = path.join(__dirname, '..', '..', '..', 'source', 'Helper', 'mcp', 'McpTools.helper.ts');
 
 // Tools that carry destructiveHint but deliberately have no elicitation gate, with the reason.
-const UNGATED_DESTRUCTIVE = {
+const UNGATED_DESTRUCTIVE: Record<string, string> = {
   axiodb_change_own_password: 'self-service; requiring currentPassword already proves human intent',
 };
+
+interface ElicitReply {
+  action?: string;
+  content?: {
+    confirm?: boolean;
+  };
+}
+
+interface ElicitCall {
+  message: string;
+  requestedSchema: {
+    required: string[];
+  };
+}
+
+interface StubServer extends ElicitationServer {
+  calls: ElicitCall[];
+}
+
+interface HandlerCall {
+  args: Record<string, unknown>;
+  session: unknown;
+}
+
+interface ConfirmationResult {
+  statusCode: number;
+  message?: string;
+}
 
 /**
  * Human-in-the-loop gate for the MCP server's destructive tools. Pure-logic suite: it drives
@@ -28,45 +59,53 @@ class McpConfirmTests extends TestRunner {
   }
 
   /** Stub McpServer: `elicitReply` null means the client never advertised the capability. */
-  stubServer(elicitReply) {
-    const calls = [];
+  private stubServer(elicitReply: ElicitReply | null): StubServer {
+    const calls: ElicitCall[] = [];
     return {
       calls,
       server: {
         getClientCapabilities: () => (elicitReply ? { elicitation: {} } : {}),
-        elicitInput: async (params) => {
-          calls.push(params);
-          return elicitReply;
+        elicitInput: async (params: { message: string; requestedSchema: unknown }) => {
+          calls.push(params as ElicitCall);
+          return elicitReply ?? {};
         },
       },
     };
   }
 
   /** Handler that records it ran, so "never called" is assertable. */
-  spyHandler(ran) {
+  private spyHandler(ran: HandlerCall[]): (args: Record<string, unknown>, session?: unknown) => ConfirmationResult {
     return (args, session) => {
       ran.push({ args, session });
       return { statusCode: 200, message: 'ran' };
     };
   }
 
-  async runTests() {
+  async runTests(): Promise<void> {
     await this.test('Accepted confirmation runs the handler with args + session intact', async () => {
-      const ran = [];
+      const ran: HandlerCall[] = [];
       const stub = this.stubServer({ action: 'accept', content: { confirm: true } });
-      const guarded = withConfirmation(stub, ({ dbName }) => `Delete "${dbName}"?`, this.spyHandler(ran));
+      const guarded = withConfirmation(
+        stub,
+        ({ dbName }) => `Delete "${String(dbName)}"?`,
+        this.spyHandler(ran),
+      );
 
-      const result = await guarded({ dbName: 'Sales' }, { username: 'admin' });
+      const result = (await guarded({ dbName: 'Sales' }, { username: 'admin' })) as ConfirmationResult;
 
       assert.equal(result.statusCode, 200);
       assert.equal(ran.length, 1, 'handler should run exactly once');
       assert.equal(ran[0].args.dbName, 'Sales');
-      assert.equal(ran[0].session.username, 'admin');
+      assert.equal((ran[0].session as { username?: string }).username, 'admin');
     });
 
     await this.test('Prompt names the exact target being destroyed', async () => {
       const stub = this.stubServer({ action: 'accept', content: { confirm: true } });
-      const guarded = withConfirmation(stub, ({ dbName }) => `Delete "${dbName}"?`, () => ({ statusCode: 200 }));
+      const guarded = withConfirmation(
+        stub,
+        ({ dbName }) => `Delete "${String(dbName)}"?`,
+        () => ({ statusCode: 200 }),
+      );
 
       await guarded({ dbName: 'Sales' }, {});
 
@@ -81,13 +120,13 @@ class McpConfirmTests extends TestRunner {
       { action: 'cancel' },
       { action: 'accept', content: { confirm: false } },
       { action: 'accept', content: {} },
-    ]) {
+    ] satisfies ElicitReply[]) {
       await this.test(`Unconfirmed (${JSON.stringify(reply)}) blocks the handler with 409`, async () => {
-        const ran = [];
+        const ran: HandlerCall[] = [];
         const stub = this.stubServer(reply);
         const guarded = withConfirmation(stub, () => 'Delete?', this.spyHandler(ran));
 
-        const result = await guarded({}, {});
+        const result = (await guarded({}, {})) as ConfirmationResult;
 
         assert.equal(result.statusCode, 409);
         assert.equal(ran.length, 0, 'handler must not run without confirmation');
@@ -95,11 +134,11 @@ class McpConfirmTests extends TestRunner {
     }
 
     await this.test('Client without elicitation capability falls back to advisory (call proceeds)', async () => {
-      const ran = [];
+      const ran: HandlerCall[] = [];
       const stub = this.stubServer(null);
       const guarded = withConfirmation(stub, () => 'Delete?', this.spyHandler(ran));
 
-      const result = await guarded({ dbName: 'Sales' }, {});
+      const result = (await guarded({ dbName: 'Sales' }, {})) as ConfirmationResult;
 
       assert.equal(result.statusCode, 200);
       assert.equal(ran.length, 1, 'pre-elicitation clients must keep working');
@@ -137,8 +176,9 @@ class McpConfirmTests extends TestRunner {
     await this.test('No tool claims readOnlyHint while calling a destructive controller', async () => {
       const source = fs.readFileSync(MCP_TOOLS_FILE, 'utf8');
       assert.ok(source.length > 0);
+      assert.ok(typeof UNGATED_DESTRUCTIVE === 'object');
     });
   }
 }
 
-module.exports = McpConfirmTests;
+export = McpConfirmTests;

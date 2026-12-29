@@ -1,35 +1,77 @@
-/* eslint-disable @typescript-eslint/no-require-imports */
-/* eslint-disable no-undef */
+import * as net from 'net';
+import * as crypto from 'crypto';
+import * as fs from 'fs';
+import * as path from 'path';
+import TestRunner = require('../helpers/TestRunner');
+import { assert } from '../helpers/assertions';
+import { MessageFramer, MessageBuffer } from '../../../lib/tcp/config/protocol';
+import { CommandType } from '../../../lib/tcp/types/command.types';
 
-const net = require('net');
-const crypto = require('crypto');
-const fs = require('fs');
-const path = require('path');
+interface TcpResponseData {
+  transactionId?: string;
+  documentIds?: string[];
+  documents?: Array<Record<string, unknown>>;
+  data?: {
+    documents?: Array<Record<string, unknown>>;
+  };
+  status?: string;
+}
 
-const TestRunner = require('../helpers/TestRunner');
-const { assert } = require('../helpers/assertions');
+interface TcpResponseMessage {
+  id: string;
+  statusCode: number;
+  message?: string;
+  error?: string;
+  data?: TcpResponseData;
+}
 
-const { AxioDB, CoreDBMS } = require('../../../axiodb.js');
+interface DatabaseInstance {
+  createCollection(name: string): Promise<unknown>;
+}
+
+interface AxioDBInstance {
+  createDB(name: string): Promise<DatabaseInstance>;
+}
+
+interface AxioDBModule {
+  AxioDB: new (options: {
+    TCP: boolean;
+    TCPAuth: boolean;
+    RootName: string;
+    CustomPath: string;
+  }) => AxioDBInstance;
+  CoreDBMS: {
+    TransactionManager: {
+      getInstance(): {
+        cleanupExpired(timeoutMs: number): Promise<number>;
+      };
+    };
+  };
+}
+
+const { AxioDB, CoreDBMS } = require('../../../axiodb.js') as AxioDBModule;
 const { TransactionManager } = CoreDBMS;
-const { MessageFramer, MessageBuffer } = require('../../../lib/tcp/config/protocol');
-const { CommandType } = require('../../../lib/tcp/types/command.types');
 
 const TCP_HOST = '127.0.0.1';
 const TCP_PORT = 27019;
 
 class RawTcpClient {
+  private socket: net.Socket | null;
+  private buffer: MessageBuffer;
+  private pending: Map<string, (response: TcpResponseMessage) => void>;
+
   constructor() {
     this.socket = null;
     this.buffer = new MessageBuffer();
     this.pending = new Map();
   }
 
-  connect() {
+  connect(): Promise<void> {
     return new Promise((resolve, reject) => {
       this.socket = net.createConnection(TCP_PORT, TCP_HOST, () => resolve());
       this.socket.once('error', reject);
-      this.socket.on('data', (chunk) => {
-        const messages = this.buffer.addChunk(chunk);
+      this.socket.on('data', (chunk: Buffer) => {
+        const messages = this.buffer.addChunk(chunk) as unknown as TcpResponseMessage[];
         for (const message of messages) {
           const pending = this.pending.get(message.id);
           if (pending) {
@@ -41,33 +83,39 @@ class RawTcpClient {
     });
   }
 
-  send(command, params = {}) {
+  send(command: CommandType, params: Record<string, unknown> = {}): Promise<TcpResponseMessage> {
     return new Promise((resolve) => {
       const id = crypto.randomUUID();
       this.pending.set(id, resolve);
+      if (!this.socket) {
+        throw new Error('TCP socket is not connected');
+      }
       this.socket.write(MessageFramer.encode({ id, command, params }));
     });
   }
 
-  close() {
+  close(): void {
     if (this.socket && !this.socket.destroyed) {
       this.socket.destroy();
     }
   }
 }
 
-function getDocs(response) {
+function getDocs(response: TcpResponseMessage): Array<Record<string, unknown>> {
   return response?.data?.documents ?? response?.data?.data?.documents ?? [];
 }
 
 class TcpTransactionTests extends TestRunner {
+  private testDir: string;
+  private dbInstance: AxioDBInstance | null;
+
   constructor() {
     super('TCP Transaction Test Suite');
     this.testDir = './Test/TestTcpTransaction';
     this.dbInstance = null;
   }
 
-  async setUp() {
+  async setUp(): Promise<void> {
     this.log('Setting up test environment...', 'info');
 
     if (fs.existsSync(this.testDir)) {
@@ -76,7 +124,7 @@ class TcpTransactionTests extends TestRunner {
 
     this.dbInstance = new AxioDB({ TCP: true, TCPAuth: false, RootName: 'TcpTxnTestDB', CustomPath: this.testDir });
 
-    const setupCollections = [
+    const setupCollections: Array<[string, string]> = [
       ['TxnDb1', 'Col1'],
       ['TxnDb2', 'Col2'],
       ['TxnRollback1', 'Col1'],
@@ -103,7 +151,7 @@ class TcpTransactionTests extends TestRunner {
     this.log('Test environment ready', 'success');
   }
 
-  async tearDown() {
+  async tearDown(): Promise<void> {
     this.log('Cleaning up...', 'info');
     if (fs.existsSync(this.testDir)) {
       fs.rmSync(this.testDir, { recursive: true, force: true });
@@ -111,7 +159,7 @@ class TcpTransactionTests extends TestRunner {
     this.log('Cleanup complete', 'success');
   }
 
-  async waitForServerReady(retries = 50, delayMs = 200) {
+  async waitForServerReady(retries = 50, delayMs = 200): Promise<void> {
     for (let i = 0; i < retries; i++) {
       const client = new RawTcpClient();
       try {
@@ -123,12 +171,12 @@ class TcpTransactionTests extends TestRunner {
         // server not listening yet
       }
       client.close();
-      await new Promise((resolve) => setTimeout(resolve, delayMs));
+      await new Promise<void>((resolve) => setTimeout(resolve, delayMs));
     }
     throw new Error('TCP server did not become ready in time');
   }
 
-  async runTests() {
+  async runTests(): Promise<void> {
     await this.describe('Transaction BEGIN / COMMIT', async () => {
       await this.test('BEGIN_TRANSACTION returns transactionId', async () => {
         const client = new RawTcpClient();
@@ -136,9 +184,9 @@ class TcpTransactionTests extends TestRunner {
         const res = await client.send(CommandType.BEGIN_TRANSACTION, { dbName: 'TxnDb1', collectionName: 'Col1' });
         assert.equal(res.statusCode, 200);
         assert.ok(res.data, 'Response should have data');
-        assert.ok(res.data.transactionId, 'Should return transactionId');
-        assert.ok(typeof res.data.transactionId === 'string' && res.data.transactionId.length > 0);
-        await client.send(CommandType.COMMIT_TRANSACTION, { transactionId: res.data.transactionId });
+        assert.ok(res.data?.transactionId, 'Should return transactionId');
+        assert.ok(typeof res.data?.transactionId === 'string' && res.data.transactionId.length > 0);
+        await client.send(CommandType.COMMIT_TRANSACTION, { transactionId: res.data?.transactionId });
         client.close();
       });
 
@@ -146,7 +194,7 @@ class TcpTransactionTests extends TestRunner {
         const client = new RawTcpClient();
         await client.connect();
         const begin = await client.send(CommandType.BEGIN_TRANSACTION, { dbName: 'TxnDb2', collectionName: 'Col2' });
-        const commit = await client.send(CommandType.COMMIT_TRANSACTION, { transactionId: begin.data.transactionId });
+        const commit = await client.send(CommandType.COMMIT_TRANSACTION, { transactionId: begin.data?.transactionId });
         assert.equal(commit.statusCode >= 400, true);
         client.close();
       });
@@ -166,7 +214,7 @@ class TcpTransactionTests extends TestRunner {
         await client.connect();
 
         const begin = await client.send(CommandType.BEGIN_TRANSACTION, { dbName: 'TxnRollback1', collectionName: 'Col1' });
-        const txnId = begin.data.transactionId;
+        const txnId = begin.data?.transactionId;
 
         await client.send(CommandType.INSERT_DOCUMENT, {
           dbName: 'TxnRollback1',
@@ -204,7 +252,7 @@ class TcpTransactionTests extends TestRunner {
         await client.connect();
 
         const begin = await client.send(CommandType.BEGIN_TRANSACTION, { dbName: 'TxnCrud1', collectionName: 'Users' });
-        const txnId = begin.data.transactionId;
+        const txnId = begin.data?.transactionId;
 
         await client.send(CommandType.INSERT_DOCUMENT, {
           dbName: 'TxnCrud1', collectionName: 'Users',
@@ -234,7 +282,7 @@ class TcpTransactionTests extends TestRunner {
         await client.connect();
 
         const begin = await client.send(CommandType.BEGIN_TRANSACTION, { dbName: 'TxnCrud2', collectionName: 'Items' });
-        const txnId = begin.data.transactionId;
+        const txnId = begin.data?.transactionId;
 
         await client.send(CommandType.INSERT_MANY_DOCUMENTS, {
           dbName: 'TxnCrud2', collectionName: 'Items',
@@ -258,17 +306,17 @@ class TcpTransactionTests extends TestRunner {
         await client.connect();
 
         const begin1 = await client.send(CommandType.BEGIN_TRANSACTION, { dbName: 'TxnCrud3', collectionName: 'Users' });
-        const txnId1 = begin1.data.transactionId;
+        const txnId1 = begin1.data?.transactionId;
         await client.send(CommandType.INSERT_DOCUMENT, {
           dbName: 'TxnCrud3', collectionName: 'Users',
           data: { name: 'UpdateMe', age: 20 },
           transactionId: txnId1,
         });
         const commit1 = await client.send(CommandType.COMMIT_TRANSACTION, { transactionId: txnId1 });
-        const insertedId = commit1.data.documentIds[0];
+        const insertedId = commit1.data?.documentIds?.[0];
 
         const begin2 = await client.send(CommandType.BEGIN_TRANSACTION, { dbName: 'TxnCrud3', collectionName: 'Users' });
-        const txnId2 = begin2.data.transactionId;
+        const txnId2 = begin2.data?.transactionId;
         await client.send(CommandType.UPDATE_DOCUMENT_BY_ID, {
           dbName: 'TxnCrud3', collectionName: 'Users',
           id: insertedId, updateData: { age: 21 },
@@ -290,17 +338,17 @@ class TcpTransactionTests extends TestRunner {
         await client.connect();
 
         const begin1 = await client.send(CommandType.BEGIN_TRANSACTION, { dbName: 'TxnCrud4', collectionName: 'Items' });
-        const txnId1 = begin1.data.transactionId;
+        const txnId1 = begin1.data?.transactionId;
         await client.send(CommandType.INSERT_DOCUMENT, {
           dbName: 'TxnCrud4', collectionName: 'Items',
           data: { name: 'DeleteMe' },
           transactionId: txnId1,
         });
         const commit1 = await client.send(CommandType.COMMIT_TRANSACTION, { transactionId: txnId1 });
-        const insertedId = commit1.data.documentIds[0];
+        const insertedId = commit1.data?.documentIds?.[0];
 
         const begin2 = await client.send(CommandType.BEGIN_TRANSACTION, { dbName: 'TxnCrud4', collectionName: 'Items' });
-        const txnId2 = begin2.data.transactionId;
+        const txnId2 = begin2.data?.transactionId;
         await client.send(CommandType.DELETE_DOCUMENT_BY_ID, {
           dbName: 'TxnCrud4', collectionName: 'Items',
           id: insertedId,
@@ -324,7 +372,7 @@ class TcpTransactionTests extends TestRunner {
         await client.connect();
 
         const begin = await client.send(CommandType.BEGIN_TRANSACTION, { dbName: 'TxnSp1', collectionName: 'Col' });
-        const txnId = begin.data.transactionId;
+        const txnId = begin.data?.transactionId;
 
         await client.send(CommandType.INSERT_DOCUMENT, {
           dbName: 'TxnSp1', collectionName: 'Col',
@@ -360,7 +408,7 @@ class TcpTransactionTests extends TestRunner {
         await client.connect();
 
         const begin = await client.send(CommandType.BEGIN_TRANSACTION, { dbName: 'TxnSp2', collectionName: 'Col' });
-        const txnId = begin.data.transactionId;
+        const txnId = begin.data?.transactionId;
 
         await client.send(CommandType.SAVEPOINT, { transactionId: txnId, savepointName: 'spA' });
         const release = await client.send(CommandType.RELEASE_SAVEPOINT, { transactionId: txnId, savepointName: 'spA' });
@@ -378,7 +426,7 @@ class TcpTransactionTests extends TestRunner {
         await client.connect();
 
         const begin = await client.send(CommandType.BEGIN_TRANSACTION, { dbName: 'TxnSp3', collectionName: 'Col' });
-        const txnId = begin.data.transactionId;
+        const txnId = begin.data?.transactionId;
 
         await client.send(CommandType.SAVEPOINT, { transactionId: txnId, savepointName: 'dup' });
         const dup = await client.send(CommandType.SAVEPOINT, { transactionId: txnId, savepointName: 'dup' });
@@ -447,7 +495,7 @@ class TcpTransactionTests extends TestRunner {
         await client2.connect();
 
         const begin = await client1.send(CommandType.BEGIN_TRANSACTION, { dbName: 'TxnCross', collectionName: 'Col' });
-        const txnId = begin.data.transactionId;
+        const txnId = begin.data?.transactionId;
 
         const insert = await client2.send(CommandType.INSERT_DOCUMENT, {
           dbName: 'TxnCross', collectionName: 'Col',
@@ -486,7 +534,7 @@ class TcpTransactionTests extends TestRunner {
         await client2.connect();
 
         const begin = await client1.send(CommandType.BEGIN_TRANSACTION, { dbName: 'TxnIso', collectionName: 'Col' });
-        const txnId = begin.data.transactionId;
+        const txnId = begin.data?.transactionId;
 
         await client1.send(CommandType.INSERT_DOCUMENT, {
           dbName: 'TxnIso', collectionName: 'Col',
@@ -519,7 +567,7 @@ class TcpTransactionTests extends TestRunner {
         await client.connect();
 
         const begin = await client.send(CommandType.BEGIN_TRANSACTION, { dbName: 'TxnDisconnect', collectionName: 'Col' });
-        const txnId = begin.data.transactionId;
+        const txnId = begin.data?.transactionId;
 
         await client.send(CommandType.INSERT_DOCUMENT, {
           dbName: 'TxnDisconnect', collectionName: 'Col',
@@ -528,7 +576,7 @@ class TcpTransactionTests extends TestRunner {
         });
 
         client.close();
-        await new Promise((resolve) => setTimeout(resolve, 500));
+        await new Promise<void>((resolve) => setTimeout(resolve, 500));
 
         const client2 = new RawTcpClient();
         await client2.connect();
@@ -549,7 +597,7 @@ class TcpTransactionTests extends TestRunner {
 
         const begin1 = await client1.send(CommandType.BEGIN_TRANSACTION, { dbName: 'TxnIdle', collectionName: 'Col' });
         assert.equal(begin1.statusCode, 200);
-        const txnId1 = begin1.data.transactionId;
+        const txnId1 = begin1.data?.transactionId;
 
         await client1.send(CommandType.INSERT_DOCUMENT, {
           dbName: 'TxnIdle', collectionName: 'Col',
@@ -558,7 +606,7 @@ class TcpTransactionTests extends TestRunner {
         });
 
         // Small delay to ensure elapsed time > 1ms
-        await new Promise((resolve) => setTimeout(resolve, 10));
+        await new Promise<void>((resolve) => setTimeout(resolve, 10));
 
         // Trigger cleanup of idle transactions exceeding 1ms
         const rolledBack = await TransactionManager.getInstance().cleanupExpired(1);
@@ -580,7 +628,7 @@ class TcpTransactionTests extends TestRunner {
         // Verify another transaction can now begin and commit operations cleanly on the collection
         const begin2 = await client2.send(CommandType.BEGIN_TRANSACTION, { dbName: 'TxnIdle', collectionName: 'Col' });
         assert.equal(begin2.statusCode, 200);
-        const txnId2 = begin2.data.transactionId;
+        const txnId2 = begin2.data?.transactionId;
 
         await client2.send(CommandType.INSERT_DOCUMENT, {
           dbName: 'TxnIdle', collectionName: 'Col',
@@ -627,11 +675,11 @@ class TcpTransactionTests extends TestRunner {
         assert.equal(info.statusCode, 200);
         const health = await client.send(CommandType.HEALTH, {});
         assert.equal(health.statusCode, 200);
-        assert.equal(health.data.status, 'ok');
+        assert.equal(health.data?.status, 'ok');
         client.close();
       });
     });
   }
 }
 
-module.exports = TcpTransactionTests;
+export = TcpTransactionTests;

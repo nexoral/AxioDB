@@ -1,10 +1,12 @@
-/* eslint-disable no-undef */
 /**
  * Custom assertion helpers for AxioDB tests
  */
 
-class AssertionError extends Error {
-  constructor(message, expected, actual) {
+export class AssertionError extends Error {
+  public readonly expected: unknown;
+  public readonly actual: unknown;
+
+  constructor(message: string, expected: unknown, actual: unknown) {
     super(message);
     this.name = 'AssertionError';
     this.expected = expected;
@@ -12,11 +14,19 @@ class AssertionError extends Error {
   }
 }
 
-const assert = {
+interface StatusResponse {
+  status?: unknown;
+}
+
+function isStatusResponse(value: unknown): value is StatusResponse {
+  return typeof value === 'object' && value !== null;
+}
+
+export const assert = {
   /**
    * Assert that a value is truthy
    */
-  ok(value, message = 'Expected value to be truthy') {
+  ok(value: unknown, message = 'Expected value to be truthy'): void {
     if (!value) {
       throw new AssertionError(message, 'truthy', value);
     }
@@ -25,10 +35,10 @@ const assert = {
   /**
    * Assert strict equality
    */
-  equal(actual, expected, message) {
+  equal(actual: unknown, expected: unknown, message?: string): void {
     if (actual !== expected) {
       throw new AssertionError(
-        message || `Expected ${expected}, got ${actual}`,
+        message || `Expected ${String(expected)}, got ${String(actual)}`,
         expected,
         actual
       );
@@ -38,12 +48,12 @@ const assert = {
   /**
    * Assert deep equality for objects/arrays
    */
-  deepEqual(actual, expected, message) {
+  deepEqual(actual: unknown, expected: unknown, message?: string): void {
     const actualStr = JSON.stringify(actual);
     const expectedStr = JSON.stringify(expected);
     if (actualStr !== expectedStr) {
       throw new AssertionError(
-        message || `Objects are not equal`,
+        message || 'Objects are not equal',
         expected,
         actual
       );
@@ -53,7 +63,7 @@ const assert = {
   /**
    * Assert that a value is not undefined or null
    */
-  exists(value, message = 'Expected value to exist') {
+  exists(value: unknown, message = 'Expected value to exist'): void {
     if (value === undefined || value === null) {
       throw new AssertionError(message, 'defined value', value);
     }
@@ -62,7 +72,7 @@ const assert = {
   /**
    * Assert that an array has a specific length
    */
-  lengthOf(arr, length, message) {
+  lengthOf(arr: unknown, length: number, message?: string): void {
     if (!Array.isArray(arr)) {
       throw new AssertionError('Expected an array', 'array', typeof arr);
     }
@@ -78,7 +88,7 @@ const assert = {
   /**
    * Assert that a value is greater than another
    */
-  isAbove(actual, expected, message) {
+  isAbove(actual: number, expected: number, message?: string): void {
     if (actual <= expected) {
       throw new AssertionError(
         message || `Expected ${actual} to be above ${expected}`,
@@ -91,7 +101,7 @@ const assert = {
   /**
    * Assert that a value is less than another
    */
-  isBelow(actual, expected, message) {
+  isBelow(actual: number, expected: number, message?: string): void {
     if (actual >= expected) {
       throw new AssertionError(
         message || `Expected ${actual} to be below ${expected}`,
@@ -104,7 +114,11 @@ const assert = {
   /**
    * Assert that a function throws an error
    */
-  async throws(fn, expectedMessage, message) {
+  async throws(
+    fn: () => unknown | Promise<unknown>,
+    expectedMessage?: string,
+    message?: string
+  ): Promise<void> {
     try {
       await fn();
       throw new AssertionError(
@@ -112,13 +126,14 @@ const assert = {
         'error thrown',
         'no error'
       );
-    } catch (error) {
+    } catch (error: unknown) {
       if (error instanceof AssertionError) throw error;
-      if (expectedMessage && !error.message.includes(expectedMessage)) {
+      const errMsg = error instanceof Error ? error.message : String(error);
+      if (expectedMessage && !errMsg.includes(expectedMessage)) {
         throw new AssertionError(
           message || `Expected error message to include "${expectedMessage}"`,
           expectedMessage,
-          error.message
+          errMsg
         );
       }
     }
@@ -127,10 +142,10 @@ const assert = {
   /**
    * Assert that an array includes a value
    */
-  includes(arr, value, message) {
+  includes<T>(arr: readonly T[], value: T, message?: string): void {
     if (!arr.includes(value)) {
       throw new AssertionError(
-        message || `Expected array to include ${value}`,
+        message || `Expected array to include ${String(value)}`,
         value,
         arr
       );
@@ -140,7 +155,7 @@ const assert = {
   /**
    * Assert that an object has a property
    */
-  hasProperty(obj, prop, message) {
+  hasProperty(obj: object, prop: string, message?: string): void {
     if (!(prop in obj)) {
       throw new AssertionError(
         message || `Expected object to have property "${prop}"`,
@@ -153,8 +168,8 @@ const assert = {
   /**
    * Assert that a response is successful (AxioDB specific)
    */
-  isSuccess(response, message = 'Expected successful response') {
-    if (!response || response.status !== true) {
+  isSuccess(response: unknown, message = 'Expected successful response'): void {
+    if (!isStatusResponse(response) || response.status !== true) {
       throw new AssertionError(
         message,
         { status: true },
@@ -166,8 +181,8 @@ const assert = {
   /**
    * Assert that a response is an error (AxioDB specific)
    */
-  isError(response, message = 'Expected error response') {
-    if (!response || response.status !== false) {
+  isError(response: unknown, message = 'Expected error response'): void {
+    if (!isStatusResponse(response) || response.status !== false) {
       throw new AssertionError(
         message,
         { status: false },
@@ -179,7 +194,7 @@ const assert = {
   /**
    * Assert performance - execution time is within threshold
    */
-  performanceWithin(durationMs, maxMs, message) {
+  performanceWithin(durationMs: number, maxMs: number, message?: string): void {
     if (durationMs > maxMs) {
       throw new AssertionError(
         message || `Expected execution within ${maxMs}ms, took ${durationMs}ms`,
@@ -189,5 +204,3 @@ const assert = {
     }
   }
 };
-
-module.exports = { assert, AssertionError };

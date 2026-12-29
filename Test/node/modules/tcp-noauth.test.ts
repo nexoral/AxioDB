@@ -1,17 +1,76 @@
-/* eslint-disable @typescript-eslint/no-require-imports */
-/* eslint-disable no-undef */
+import * as net from 'net';
+import * as crypto from 'crypto';
+import * as fs from 'fs';
+import TestRunner = require('../helpers/TestRunner');
+import { assert } from '../helpers/assertions';
+import { MessageFramer, MessageBuffer } from '../../../lib/tcp/config/protocol';
+import { CommandType } from '../../../lib/tcp/types/command.types';
+import {
+  MAX_BUFFER_SIZE,
+  ErrorMessage,
+  MAX_CONNECTIONS_PER_IP,
+  CONNECTION_RATE_LIMIT_MAX_ATTEMPTS,
+} from '../../../lib/tcp/config/keys';
 
-const net = require('net');
-const crypto = require('crypto');
-const fs = require('fs');
+interface TcpResponseMessage {
+  id: string;
+  statusCode: number;
+  message?: string;
+  error?: string;
+  data?: unknown;
+}
 
-const TestRunner = require('../helpers/TestRunner');
-const { assert } = require('../helpers/assertions');
+interface ActiveExportEntry {
+  filePath: string;
+}
 
-const { AxioDB } = require('../../../axiodb.js');
-const { MessageFramer, MessageBuffer } = require('../../../lib/tcp/config/protocol');
-const { CommandType } = require('../../../lib/tcp/types/command.types');
-const { MAX_BUFFER_SIZE, ErrorMessage } = require('../../../lib/tcp/config/keys');
+interface ActiveImportEntry {
+  workDir: string;
+}
+
+interface DBHandlerInstance {
+  getActiveExports(): Map<string, ActiveExportEntry>;
+  getActiveImports(): Map<string, ActiveImportEntry>;
+  cleanupExpired(timeoutMs: number): Promise<number>;
+  startCleanupSweep(intervalMs: number, timeoutMs: number): void;
+  stopCleanupSweep(): void;
+}
+
+interface DBHandlerConstructor {
+  new (dbInstance: unknown): DBHandlerInstance;
+  getLatestInstance(): DBHandlerInstance | null;
+}
+
+interface AxioDBModule {
+  AxioDB: new (options: { TCP: boolean; TCPAuth: boolean; RootName: string; CustomPath: string }) => unknown;
+  CoreDBMS: {
+    ConnectionRateLimiter: { clearAll(): void };
+    DBHandler: DBHandlerConstructor;
+  };
+}
+
+interface QueryPayload {
+  data?: {
+    documents: Array<Record<string, unknown>>;
+  };
+}
+
+interface VectorSearchPayload {
+  documents?: Array<{ name?: string; _score?: number }>;
+}
+
+interface ExportPayload {
+  totalChunks?: number;
+  data?: string;
+  isLast?: boolean;
+}
+
+interface ImportPayload {
+  database?: string;
+  isLast?: boolean;
+}
+
+const { AxioDB, CoreDBMS } = require('../../../axiodb.js') as AxioDBModule;
 
 const TCP_HOST = '127.0.0.1';
 const TCP_PORT = 27019;
@@ -20,17 +79,24 @@ const TCP_PORT = 27019;
  * Regression suite: `TCP: true` with `TCPAuth` omitted (defaults to false) must behave
  * exactly like AxioDBCloud did before authentication support was added - no login
  * required, every command works immediately after connect. Runs in its own process
- * (separate from tcp-auth.test.js) since AxioDB is a hard singleton and this
+ * (separate from tcp-auth.test.ts) since AxioDB is a hard singleton and this
  * scenario needs a differently-configured instance (TCPAuth: false vs true).
  */
 class RawTcpClient {
+  public socket: net.Socket | null;
+  private buffer: MessageBuffer;
+  private pending: Map<string, {
+    resolve: (response: TcpResponseMessage) => void;
+    reject: (error: Error) => void;
+  }>;
+
   constructor() {
     this.socket = null;
     this.buffer = new MessageBuffer();
     this.pending = new Map();
   }
 
-  connect() {
+  connect(): Promise<void> {
     return new Promise((resolve, reject) => {
       this.socket = net.createConnection(TCP_PORT, TCP_HOST, () => resolve());
       this.socket.once('error', reject);
@@ -40,8 +106,8 @@ class RawTcpClient {
         }
         this.pending.clear();
       });
-      this.socket.on('data', (chunk) => {
-        const messages = this.buffer.addChunk(chunk);
+      this.socket.on('data', (chunk: Buffer) => {
+        const messages = this.buffer.addChunk(chunk) as unknown as TcpResponseMessage[];
         for (const message of messages) {
           const pending = this.pending.get(message.id);
           if (pending) {
@@ -53,15 +119,19 @@ class RawTcpClient {
     });
   }
 
-  send(command, params = {}) {
+  send(command: CommandType, params: Record<string, unknown> = {}): Promise<TcpResponseMessage> {
     return new Promise((resolve, reject) => {
       const id = crypto.randomUUID();
       this.pending.set(id, { resolve, reject });
+      if (!this.socket) {
+        reject(new Error('TCP socket is not connected'));
+        return;
+      }
       this.socket.write(MessageFramer.encode({ id, command, params }));
     });
   }
 
-  close() {
+  close(): void {
     if (this.socket && !this.socket.destroyed) {
       this.socket.destroy();
     }
@@ -69,13 +139,16 @@ class RawTcpClient {
 }
 
 class TcpNoAuthTests extends TestRunner {
+  private testDir: string;
+  private dbInstance: unknown;
+
   constructor() {
     super('TCP (AxioDBCloud) Backward-Compatibility Test Suite');
     this.testDir = './Test/TestTcpNoAuth';
     this.dbInstance = null;
   }
 
-  async setUp() {
+  async setUp(): Promise<void> {
     this.log('Setting up test environment...', 'info');
 
     if (fs.existsSync(this.testDir)) {
@@ -89,7 +162,7 @@ class TcpNoAuthTests extends TestRunner {
     this.log('Test environment ready', 'success');
   }
 
-  async waitForServerReady(retries = 50, delayMs = 200) {
+  async waitForServerReady(retries = 50, delayMs = 200): Promise<void> {
     for (let i = 0; i < retries; i++) {
       const client = new RawTcpClient();
       try {
@@ -101,12 +174,12 @@ class TcpNoAuthTests extends TestRunner {
         // server not listening yet
       }
       client.close();
-      await new Promise((resolve) => setTimeout(resolve, delayMs));
+      await new Promise<void>((resolve) => setTimeout(resolve, delayMs));
     }
     throw new Error('TCP server did not become ready in time');
   }
 
-  async tearDown() {
+  async tearDown(): Promise<void> {
     this.log('Cleaning up...', 'info');
     if (fs.existsSync(this.testDir)) {
       fs.rmSync(this.testDir, { recursive: true, force: true });
@@ -114,7 +187,7 @@ class TcpNoAuthTests extends TestRunner {
     this.log('Cleanup complete', 'success');
   }
 
-  async runTests() {
+  async runTests(): Promise<void> {
     await this.describe('Zero-auth backward compatibility', async () => {
       await this.test('CREATE_DB works without any AUTHENTICATE call', async () => {
         const client = new RawTcpClient();
@@ -149,7 +222,7 @@ class TcpNoAuthTests extends TestRunner {
           query: {},
         });
         assert.equal(query.statusCode, 200);
-        assert.equal(query.data.data.documents.length, 1);
+        assert.equal((query.data as QueryPayload | undefined)?.data?.documents.length, 1);
 
         client.close();
       });
@@ -184,11 +257,12 @@ class TcpNoAuthTests extends TestRunner {
             options: { topK: 1 },
           });
 
+          const payload = vecRes.data as VectorSearchPayload | undefined;
           assert.equal(vecRes.statusCode, 200);
-          assert.ok(Array.isArray(vecRes.data.documents));
-          assert.equal(vecRes.data.documents.length, 1);
-          assert.equal(vecRes.data.documents[0].name, 'Alpha');
-          assert.ok(typeof vecRes.data.documents[0]._score === 'number');
+          assert.ok(Array.isArray(payload?.documents));
+          assert.equal(payload?.documents?.length, 1);
+          assert.equal(payload?.documents?.[0].name, 'Alpha');
+          assert.ok(typeof payload?.documents?.[0]._score === 'number');
         } finally {
           client.close();
         }
@@ -207,11 +281,9 @@ class TcpNoAuthTests extends TestRunner {
 
     await this.describe('Per-IP connection limit (MAX_CONNECTIONS_PER_IP)', async () => {
       await this.test('a single IP is rejected once it exceeds MAX_CONNECTIONS_PER_IP concurrent sockets', async () => {
-        const { MAX_CONNECTIONS_PER_IP } = require('../../../lib/tcp/config/keys');
-
         // All connect from 127.0.0.1 (this test process), so this alone should be
         // enough to hit the per-IP cap without needing MAX_CONNECTIONS (global, 1000).
-        const sockets = [];
+        const sockets: net.Socket[] = [];
         try {
           for (let i = 0; i < MAX_CONNECTIONS_PER_IP; i += 1) {
             const socket = net.createConnection(TCP_PORT, TCP_HOST);
@@ -219,8 +291,8 @@ class TcpNoAuthTests extends TestRunner {
           }
           await Promise.all(
             sockets.map(
-              (socket) => new Promise((resolve, reject) => {
-                socket.once('connect', resolve);
+              (socket) => new Promise<void>((resolve, reject) => {
+                socket.once('connect', () => resolve());
                 socket.once('error', reject);
               }),
             ),
@@ -228,12 +300,12 @@ class TcpNoAuthTests extends TestRunner {
 
           // One more than the cap - server should accept the TCP handshake (can't refuse
           // at that layer) but immediately send a rejection and close it.
-          const rejected = await new Promise((resolve, reject) => {
+          const rejected = await new Promise<TcpResponseMessage>((resolve, reject) => {
             const socket = net.createConnection(TCP_PORT, TCP_HOST);
             const buffer = new MessageBuffer();
             socket.once('error', reject);
-            socket.on('data', (chunk) => {
-              const messages = buffer.addChunk(chunk);
+            socket.on('data', (chunk: Buffer) => {
+              const messages = buffer.addChunk(chunk) as unknown as TcpResponseMessage[];
               if (messages.length > 0) resolve(messages[0]);
             });
           });
@@ -250,16 +322,15 @@ class TcpNoAuthTests extends TestRunner {
 
     await this.describe('Connection-attempt rate limiting (CONNECTION_RATE_LIMIT_MAX_ATTEMPTS)', async () => {
       await this.test('a burst of connection attempts from one IP triggers a temporary rate-limit lockout, independent of MAX_CONNECTIONS_PER_IP', async () => {
-        const { CONNECTION_RATE_LIMIT_MAX_ATTEMPTS } = require('../../../lib/tcp/config/keys');
-        const { ConnectionRateLimiter } = require('../../../axiodb.js').CoreDBMS;
+        const { ConnectionRateLimiter } = CoreDBMS;
 
         try {
           // Every attempt counts towards the limiter regardless of outcome (accepted or
           // rejected by MAX_CONNECTIONS_PER_IP), so connect-then-immediately-destroy is
           // enough to rack up attempts without needing to hold sockets open.
-          const attempts = Array.from({ length: CONNECTION_RATE_LIMIT_MAX_ATTEMPTS }, () => new Promise((resolve) => {
+          const attempts = Array.from({ length: CONNECTION_RATE_LIMIT_MAX_ATTEMPTS }, () => new Promise<void>((resolve) => {
             const socket = net.createConnection(TCP_PORT, TCP_HOST);
-            const finish = () => {
+            const finish = (): void => {
               if (!socket.destroyed) socket.destroy();
               resolve();
             };
@@ -270,12 +341,12 @@ class TcpNoAuthTests extends TestRunner {
 
           // The next attempt should be rejected purely on attempt-rate grounds, even
           // though there are no lingering concurrent connections from this IP right now.
-          const rejected = await new Promise((resolve, reject) => {
+          const rejected = await new Promise<TcpResponseMessage>((resolve, reject) => {
             const socket = net.createConnection(TCP_PORT, TCP_HOST);
             const buffer = new MessageBuffer();
             socket.once('error', reject);
-            socket.on('data', (chunk) => {
-              const messages = buffer.addChunk(chunk);
+            socket.on('data', (chunk: Buffer) => {
+              const messages = buffer.addChunk(chunk) as unknown as TcpResponseMessage[];
               if (messages.length > 0) resolve(messages[0]);
             });
           });
@@ -290,8 +361,8 @@ class TcpNoAuthTests extends TestRunner {
 
     await this.describe('Chunked Database Export & Import over TCP', async () => {
       await this.test('Export and re-import database in chunks', async () => {
-        const { ConnectionRateLimiter } = require('../../../axiodb.js').CoreDBMS;
-        await new Promise((r) => setTimeout(r, 100));
+        const { ConnectionRateLimiter } = CoreDBMS;
+        await new Promise<void>((r) => setTimeout(r, 100));
         ConnectionRateLimiter.clearAll();
 
         const client = new RawTcpClient();
@@ -313,12 +384,13 @@ class TcpNoAuthTests extends TestRunner {
             chunkIndex: 0,
             chunkSize,
           });
+          const expPayload0 = expRes0.data as ExportPayload | undefined;
           assert.equal(expRes0.statusCode, 200);
-          assert.exists(expRes0.data.totalChunks);
-          assert.exists(expRes0.data.data);
+          assert.exists(expPayload0?.totalChunks);
+          assert.exists(expPayload0?.data);
 
-          const totalChunks = expRes0.data.totalChunks;
-          const chunks = [expRes0.data.data];
+          const totalChunks = expPayload0?.totalChunks ?? 0;
+          const chunks: string[] = [expPayload0?.data ?? ''];
 
           for (let i = 1; i < totalChunks; i++) {
             const expRes = await client.send(CommandType.EXPORT_DATABASE, {
@@ -327,7 +399,7 @@ class TcpNoAuthTests extends TestRunner {
               chunkSize,
             });
             assert.equal(expRes.statusCode, 200);
-            chunks.push(expRes.data.data);
+            chunks.push((expRes.data as ExportPayload | undefined)?.data ?? '');
           }
 
           // Delete original database so we can test importing
@@ -344,7 +416,7 @@ class TcpNoAuthTests extends TestRunner {
             });
             assert.equal(impRes.statusCode, 200);
             if (i === totalChunks - 1) {
-              assert.equal(impRes.data.database, 'TcpBackupDB');
+              assert.equal((impRes.data as ImportPayload | undefined)?.database, 'TcpBackupDB');
             }
           }
 
@@ -355,7 +427,7 @@ class TcpNoAuthTests extends TestRunner {
             query: { name: 'BackupItem' },
           });
           assert.equal(queryRes.statusCode, 200);
-          assert.equal(queryRes.data.data.documents[0].value, 42);
+          assert.equal((queryRes.data as QueryPayload | undefined)?.data?.documents[0]?.value, 42);
         } finally {
           client.close();
         }
@@ -397,7 +469,7 @@ class TcpNoAuthTests extends TestRunner {
 
     await this.describe('SEC-25: Multi-chunk Transfer Idle Cleanup & Leak Protection', async () => {
       await this.test('cleanupExpired cleanly removes expired export and import entries and removes temp files from disk without waiting for socket disconnect', async () => {
-        const { DBHandler } = require('../../../axiodb.js').CoreDBMS;
+        const { DBHandler } = CoreDBMS;
         const dbHandler = DBHandler.getLatestInstance() || new DBHandler(this.dbInstance);
 
         const client = new RawTcpClient();
@@ -421,7 +493,7 @@ class TcpNoAuthTests extends TestRunner {
             chunkSize: 64,
           });
           assert.equal(expRes0.statusCode, 200);
-          assert.equal(expRes0.data.isLast, false);
+          assert.equal((expRes0.data as ExportPayload | undefined)?.isLast, false);
 
           // Start a multi-chunk import (chunk 0 of 2)
           const transferId = 'abandoned-transfer-' + Date.now();
@@ -432,7 +504,7 @@ class TcpNoAuthTests extends TestRunner {
             transferId,
           });
           assert.equal(impRes0.statusCode, 200);
-          assert.equal(impRes0.data.isLast, false);
+          assert.equal((impRes0.data as ImportPayload | undefined)?.isLast, false);
 
           // Verify entries exist in dbHandler
           const activeExports = dbHandler.getActiveExports();
@@ -455,7 +527,7 @@ class TcpNoAuthTests extends TestRunner {
           assert.ok(client.socket && !client.socket.destroyed, 'Client socket should still be connected');
 
           // Delay slightly so elapsed time > 10ms
-          await new Promise((r) => setTimeout(r, 20));
+          await new Promise<void>((r) => setTimeout(r, 20));
 
           // Run cleanupExpired with a 10ms timeout threshold
           const cleanedCount = await dbHandler.cleanupExpired(10);
@@ -478,7 +550,7 @@ class TcpNoAuthTests extends TestRunner {
       });
 
       await this.test('startCleanupSweep and stopCleanupSweep manage interval lifecycle', async () => {
-        const { DBHandler } = require('../../../axiodb.js').CoreDBMS;
+        const { DBHandler } = CoreDBMS;
         const dbHandler = new DBHandler(this.dbInstance);
         dbHandler.startCleanupSweep(50, 100);
         // Repeated start is idempotent
@@ -495,12 +567,12 @@ class TcpNoAuthTests extends TestRunner {
         const socket = net.createConnection(TCP_PORT, TCP_HOST);
 
         try {
-          await new Promise((resolve, reject) => {
-            socket.once('connect', resolve);
+          await new Promise<void>((resolve, reject) => {
+            socket.once('connect', () => resolve());
             socket.once('error', reject);
           });
 
-          const closed = await new Promise((resolve) => {
+          const closed = await new Promise<boolean>((resolve) => {
             socket.once('close', () => resolve(true));
             socket.once('error', () => resolve(true));
             setTimeout(() => resolve(false), 2000);
@@ -526,16 +598,16 @@ class TcpNoAuthTests extends TestRunner {
 
         try {
           for (let i = 0; i < 3; i++) {
-            await new Promise((resolve) => setTimeout(resolve, 80));
+            await new Promise<void>((resolve) => setTimeout(resolve, 80));
             const pingRes = await client.send(CommandType.PING);
             assert.equal(pingRes.statusCode, 200);
           }
 
-          assert.equal(client.socket.destroyed, false, 'Socket should remain open while data continues to arrive');
+          assert.equal(client.socket?.destroyed, false, 'Socket should remain open while data continues to arrive');
 
-          const closed = await new Promise((resolve) => {
-            client.socket.once('close', () => resolve(true));
-            client.socket.once('error', () => resolve(true));
+          const closed = await new Promise<boolean>((resolve) => {
+            client.socket?.once('close', () => resolve(true));
+            client.socket?.once('error', () => resolve(true));
             setTimeout(() => resolve(false), 2000);
           });
 
@@ -549,4 +621,4 @@ class TcpNoAuthTests extends TestRunner {
   }
 }
 
-module.exports = TcpNoAuthTests;
+export = TcpNoAuthTests;

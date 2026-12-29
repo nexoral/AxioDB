@@ -1,6 +1,3 @@
-/* eslint-disable @typescript-eslint/no-require-imports */
-/* eslint-disable no-undef */
-
 /**
  * Crash Recovery Test Suite
  *
@@ -11,22 +8,49 @@
  * every suite into its own process).
  */
 
-const TestRunner = require('../helpers/TestRunner');
-const { assert } = require('../helpers/assertions');
-const fs = require('fs');
-const path = require('path');
-const { spawn } = require('child_process');
-const { General } = require('../../../lib/config/Keys/Keys.js');
+import * as fs from 'fs';
+import * as path from 'path';
+import { spawn } from 'child_process';
+
+import TestRunner = require('../helpers/TestRunner');
+import { assert } from '../helpers/assertions';
+import { General } from '../../../lib/config/Keys/Keys.js';
 
 const LIB_DB_PATH = path.resolve(__dirname, '../../../axiodb.js');
 
+interface InsertVerifyPayload {
+  count: number;
+}
+
+interface PersistedDocument {
+  documentId?: unknown;
+  payload?: string;
+}
+
+interface UpdateVerifyPayload {
+  doc: {
+    name?: unknown;
+    counter?: unknown;
+  } | null;
+}
+
+interface IndexVerifyPayload {
+  total: number;
+  catA: number;
+  probeEmail: string;
+  emailMatch: number;
+  rangeMatch: number;
+}
+
 /**
- * Spawns child process and resolves with its stdout once it exits on its own
+ * Spawns `node -e <code>` and resolves with its stdout once it exits on its own
  * (used for the "verify after recovery" side - it should run to completion normally).
  */
-function runChildToCompletion(code, timeoutMs = 15000) {
-  return new Promise((resolve, reject) => {
-    const runtime = process.versions?.bun ? 'bun' : (process.execPath || 'bun');
+const isBun = Boolean((process.versions as Record<string, string | undefined>).bun);
+const runtime = isBun ? 'bun' : (process.execPath || 'node');
+
+function runChildToCompletion(code: string, timeoutMs = 15000): Promise<string> {
+  return new Promise<string>((resolve, reject) => {
     const child = spawn(runtime, ['-e', code], { stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '';
     let stderr = '';
@@ -35,12 +59,12 @@ function runChildToCompletion(code, timeoutMs = 15000) {
       reject(new Error(`Child process timed out after ${timeoutMs}ms. stderr: ${stderr}`));
     }, timeoutMs);
 
-    child.stdout.on('data', (d) => { stdout += d.toString(); });
-    child.stderr.on('data', (d) => { stderr += d.toString(); });
-    child.on('exit', (code) => {
+    child.stdout.on('data', (d: Buffer) => { stdout += d.toString(); });
+    child.stderr.on('data', (d: Buffer) => { stderr += d.toString(); });
+    child.on('exit', (exitCode: number | null) => {
       clearTimeout(timer);
-      if (code !== 0) {
-        reject(new Error(`Child exited with code ${code}. stderr: ${stderr}`));
+      if (exitCode !== 0) {
+        reject(new Error(`Child exited with code ${String(exitCode)}. stderr: ${stderr}`));
       } else {
         resolve(stdout);
       }
@@ -49,13 +73,12 @@ function runChildToCompletion(code, timeoutMs = 15000) {
 }
 
 /**
- * Spawns child process, lets it run for `aliveMs`, then SIGKILLs it - simulating
+ * Spawns `node -e <code>`, lets it run for `aliveMs`, then SIGKILLs it - simulating
  * a power loss / OOM kill with no graceful shutdown, no chance to flush anything
  * that wasn't already fsynced.
  */
-function runChildThenKill(code, aliveMs) {
-  return new Promise((resolve) => {
-    const runtime = process.versions?.bun ? 'bun' : (process.execPath || 'bun');
+function runChildThenKill(code: string, aliveMs: number): Promise<void> {
+  return new Promise<void>((resolve) => {
     const child = spawn(runtime, ['-e', code], { stdio: 'ignore' });
     const timer = setTimeout(() => {
       child.kill('SIGKILL');
@@ -67,26 +90,32 @@ function runChildThenKill(code, aliveMs) {
   });
 }
 
+function parseLastJsonLine<T>(stdout: string): T {
+  const lastLine = stdout.trim().split('\n').pop() ?? '';
+  return JSON.parse(lastLine) as T;
+}
+
 class CrashRecoveryTests extends TestRunner {
+  private readonly testDir = path.resolve(__dirname, '../TestCrashRecovery');
+
   constructor() {
     super('Crash Recovery Test Suite');
-    this.testDir = path.resolve(__dirname, '../TestCrashRecovery');
   }
 
-  async setUp() {
+  async setUp(): Promise<void> {
     if (fs.existsSync(this.testDir)) {
       fs.rmSync(this.testDir, { recursive: true, force: true });
     }
     fs.mkdirSync(this.testDir, { recursive: true });
   }
 
-  async tearDown() {
+  async tearDown(): Promise<void> {
     if (fs.existsSync(this.testDir)) {
       fs.rmSync(this.testDir, { recursive: true, force: true });
     }
   }
 
-  async runTests() {
+  async runTests(): Promise<void> {
     await this.describe('Crash Recovery (real SIGKILL mid-write)', async () => {
       await this.test('SIGKILL during rapid inserts leaves no corrupted documents, recovers cleanly', async () => {
         const dbPath = path.join(this.testDir, 'KillInsert');
@@ -125,7 +154,7 @@ class CrashRecoveryTests extends TestRunner {
           })();
         `;
         const stdout = await runChildToCompletion(verifyCode);
-        const { count } = JSON.parse(stdout.trim().split('\n').pop());
+        const { count } = parseLastJsonLine<InsertVerifyPayload>(stdout);
 
         assert.ok(count > 0, 'Should have recovered at least some documents');
 
@@ -136,15 +165,16 @@ class CrashRecoveryTests extends TestRunner {
 
         for (const file of files) {
           const content = fs.readFileSync(path.join(collectionPath, file), 'utf-8');
-          let parsed;
+          let parsed: PersistedDocument;
           try {
-            parsed = JSON.parse(content);
-          } catch (e) {
-            throw new Error(`File ${file} is corrupted (not valid JSON): ${e.message}`);
+            parsed = JSON.parse(content) as PersistedDocument;
+          } catch (e: unknown) {
+            const msg = e instanceof Error ? e.message : String(e);
+            throw new Error(`File ${file} is corrupted (not valid JSON): ${msg}`);
           }
           assert.exists(parsed.documentId, `File ${file} should have an intact documentId field`);
           assert.exists(parsed.payload, `File ${file} should have an intact payload field`);
-          assert.equal(parsed.payload.length, 200, `File ${file}'s payload should not be truncated`);
+          assert.equal(parsed.payload?.length, 200, `File ${file}'s payload should not be truncated`);
         }
 
         // The WAL for whichever transaction was in-flight at kill time must have
@@ -209,13 +239,13 @@ class CrashRecoveryTests extends TestRunner {
           })();
         `;
         const stdout = await runChildToCompletion(verifyCode);
-        const { doc } = JSON.parse(stdout.trim().split('\n').pop());
+        const { doc } = parseLastJsonLine<UpdateVerifyPayload>(stdout);
 
         assert.exists(doc, 'Document should still exist after recovery (update never deletes)');
-        assert.equal(doc.name, 'Target', 'Document identity should be intact');
-        assert.ok(typeof doc.counter === 'number', 'counter field should be a valid number, not corrupted/missing');
+        assert.equal(doc?.name, 'Target', 'Document identity should be intact');
+        assert.ok(typeof doc?.counter === 'number', 'counter field should be a valid number, not corrupted/missing');
 
-        this.log(`     Document recovered with counter=${doc.counter} (some update in the rapid loop, never a torn value)`, 'gray');
+        this.log(`     Document recovered with counter=${String(doc?.counter)} (some update in the rapid loop, never a torn value)`, 'gray');
       }, { timeout: 20000 });
 
       await this.test('SIGKILL during indexed inserts recovers with consistent index lookups', async () => {
@@ -262,7 +292,7 @@ class CrashRecoveryTests extends TestRunner {
           })();
         `;
         const stdout = await runChildToCompletion(verifyCode);
-        const { total, catA, probeEmail, emailMatch, rangeMatch } = JSON.parse(stdout.trim().split('\n').pop());
+        const { total, catA, probeEmail, emailMatch, rangeMatch } = parseLastJsonLine<IndexVerifyPayload>(stdout);
 
         assert.ok(total > 0, 'Should have recovered at least some documents');
         assert.ok(catA > 0, 'Indexed $eq query should return matching documents');
@@ -283,4 +313,4 @@ class CrashRecoveryTests extends TestRunner {
   }
 }
 
-module.exports = CrashRecoveryTests;
+export = CrashRecoveryTests;

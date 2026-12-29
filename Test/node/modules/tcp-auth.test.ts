@@ -1,16 +1,91 @@
-/* eslint-disable @typescript-eslint/no-require-imports */
-/* eslint-disable no-undef */
+import * as net from 'net';
+import * as crypto from 'crypto';
+import * as fs from 'fs';
+import TestRunner = require('../helpers/TestRunner');
+import { assert } from '../helpers/assertions';
+import { MessageFramer, MessageBuffer } from '../../../lib/tcp/config/protocol';
+import { CommandType } from '../../../lib/tcp/types/command.types';
 
-const net = require('net');
-const crypto = require('crypto');
-const fs = require('fs');
+interface TcpResponseMessage {
+  id: string;
+  statusCode: number;
+  message?: string;
+  error?: string;
+  data?: unknown;
+}
 
-const TestRunner = require('../helpers/TestRunner');
-const { assert } = require('../helpers/assertions');
+interface AuthResult {
+  success: boolean;
+  message?: string;
+}
 
-const { AxioDB, CoreDBMS } = require('../../../axiodb.js');
-const { MessageFramer, MessageBuffer } = require('../../../lib/tcp/config/protocol');
-const { CommandType } = require('../../../lib/tcp/types/command.types');
+interface AuthServiceInstance {
+  createUser(username: string, password: string, role: string, actor?: string): Promise<AuthResult>;
+  changeOwnPassword(username: string, currentPassword: string, newPassword: string): Promise<AuthResult>;
+  resetUserPassword(username: string, newPassword: string, actor?: string): Promise<AuthResult>;
+}
+
+interface PooledConnection {
+  pendingCount: number;
+  sendCommand(command: CommandType, params: Record<string, unknown>): Promise<unknown>;
+}
+
+interface AxioDBCloudClient {
+  authenticatedUser?: { username?: string } | null;
+  pool: PooledConnection[];
+  isConnected: boolean;
+  connect(): Promise<void>;
+  disconnect(): Promise<void>;
+  on(event: string, listener: (...args: unknown[]) => void): void;
+  getInstanceInfo(): Promise<unknown>;
+  pickConnection(): PooledConnection;
+}
+
+interface AxioDBModule {
+  AxioDB: new (options: { TCP: boolean; RootName: string; CustomPath: string }) => unknown;
+  AxioDBCloud: new (uri: string, options?: {
+    username?: string;
+    password?: string;
+    maxPoolSize?: number;
+    timeout?: number;
+  }) => AxioDBCloudClient;
+  CoreDBMS: {
+    LoginRateLimiter: { clearAll(): void };
+    AuthService: new () => AuthServiceInstance;
+  };
+}
+
+interface IndexEntry {
+  indexFieldName?: string;
+}
+
+interface UserEntry {
+  username?: string;
+}
+
+interface RoleEntry {
+  roleName?: string;
+  name?: string;
+}
+
+interface QueryPayload {
+  data?: {
+    documents: Array<Record<string, unknown>>;
+  };
+}
+
+interface AuthDataPayload {
+  mustChangePassword?: boolean;
+  username?: string;
+  process?: unknown;
+  memory?: unknown;
+  services?: unknown;
+  totalDatabases?: unknown;
+  storageInfo?: unknown;
+  data?: unknown;
+}
+
+const { AxioDB, CoreDBMS } = require('../../../axiodb.js') as AxioDBModule;
 
 const TCP_HOST = '127.0.0.1';
 const TCP_PORT = 27019;
@@ -21,18 +96,22 @@ const TCP_PORT = 27019;
  * precise assertions instead of just resolve/reject like the real client.
  */
 class RawTcpClient {
+  private socket: net.Socket | null;
+  private buffer: MessageBuffer;
+  private pending: Map<string, (response: TcpResponseMessage) => void>;
+
   constructor() {
     this.socket = null;
     this.buffer = new MessageBuffer();
     this.pending = new Map();
   }
 
-  connect() {
+  connect(): Promise<void> {
     return new Promise((resolve, reject) => {
       this.socket = net.createConnection(TCP_PORT, TCP_HOST, () => resolve());
       this.socket.once('error', reject);
-      this.socket.on('data', (chunk) => {
-        const messages = this.buffer.addChunk(chunk);
+      this.socket.on('data', (chunk: Buffer) => {
+        const messages = this.buffer.addChunk(chunk) as unknown as TcpResponseMessage[];
         for (const message of messages) {
           const pending = this.pending.get(message.id);
           if (pending) {
@@ -44,15 +123,18 @@ class RawTcpClient {
     });
   }
 
-  send(command, params = {}) {
+  send(command: CommandType, params: Record<string, unknown> = {}): Promise<TcpResponseMessage> {
     return new Promise((resolve) => {
       const id = crypto.randomUUID();
       this.pending.set(id, resolve);
+      if (!this.socket) {
+        throw new Error('TCP socket is not connected');
+      }
       this.socket.write(MessageFramer.encode({ id, command, params }));
     });
   }
 
-  close() {
+  close(): void {
     if (this.socket && !this.socket.destroyed) {
       this.socket.destroy();
     }
@@ -60,13 +142,16 @@ class RawTcpClient {
 }
 
 class TcpAuthTests extends TestRunner {
+  private testDir: string;
+  private dbInstance: unknown;
+
   constructor() {
     super('TCP (AxioDBCloud) Authentication Test Suite');
     this.testDir = './Test/TestTcpAuth';
     this.dbInstance = null;
   }
 
-  async setUp() {
+  async setUp(): Promise<void> {
     this.log('Setting up test environment...', 'info');
 
     if (fs.existsSync(this.testDir)) {
@@ -81,7 +166,7 @@ class TcpAuthTests extends TestRunner {
     this.log('Test environment ready', 'success');
   }
 
-  async waitForServerReady(retries = 50, delayMs = 200) {
+  async waitForServerReady(retries = 50, delayMs = 200): Promise<void> {
     for (let i = 0; i < retries; i++) {
       const client = new RawTcpClient();
       try {
@@ -93,12 +178,12 @@ class TcpAuthTests extends TestRunner {
         // server not listening yet
       }
       client.close();
-      await new Promise((resolve) => setTimeout(resolve, delayMs));
+      await new Promise<void>((resolve) => setTimeout(resolve, delayMs));
     }
     throw new Error('TCP server did not become ready in time');
   }
 
-  async tearDown() {
+  async tearDown(): Promise<void> {
     this.log('Cleaning up...', 'info');
     if (fs.existsSync(this.testDir)) {
       fs.rmSync(this.testDir, { recursive: true, force: true });
@@ -107,7 +192,7 @@ class TcpAuthTests extends TestRunner {
   }
 
   /** Opens a fresh authenticated connection for a given user. */
-  async authenticatedClient(username, password) {
+  async authenticatedClient(username: string, password: string): Promise<RawTcpClient> {
     const client = new RawTcpClient();
     await client.connect();
     const response = await client.send(CommandType.AUTHENTICATE, { username, password });
@@ -115,7 +200,7 @@ class TcpAuthTests extends TestRunner {
     return client;
   }
 
-  async runTests() {
+  async runTests(): Promise<void> {
     await this.describe('Unauthenticated access', async () => {
       await this.test('PING works without authentication', async () => {
         const client = new RawTcpClient();
@@ -164,7 +249,7 @@ class TcpAuthTests extends TestRunner {
         await client.connect();
         const response = await client.send(CommandType.AUTHENTICATE, { username: 'admin', password: 'admin' });
         assert.equal(response.statusCode, 403, 'A mustChangePassword account must not be able to authenticate over TCP');
-        assert.equal(response.data.mustChangePassword, true);
+        assert.equal((response.data as AuthDataPayload | undefined)?.mustChangePassword, true);
         client.close();
       });
     });
@@ -177,11 +262,11 @@ class TcpAuthTests extends TestRunner {
         // 8 attempts leaves a safety margin over the 5-attempt threshold regardless
         // of how many failures earlier tests already accumulated for this IP - the
         // last attempt is guaranteed to land after lockout kicks in.
-        let lastResponse;
+        let lastResponse: TcpResponseMessage | undefined;
         for (let i = 0; i < 8; i++) {
           lastResponse = await client.send(CommandType.AUTHENTICATE, { username: 'admin', password: `wrong-${i}` });
         }
-        assert.equal(lastResponse.statusCode, 429);
+        assert.equal(lastResponse?.statusCode, 429);
 
         // Even correct credentials are blocked while the cooldown is active.
         const blockedEvenWithGoodCreds = await client.send(CommandType.AUTHENTICATE, { username: 'admin', password: 'admin' });
@@ -203,8 +288,8 @@ class TcpAuthTests extends TestRunner {
     // block the legitimate logins that follow (all these tests share one loopback IP).
     CoreDBMS.LoginRateLimiter.clearAll();
 
-    let adminClient;
-    let viewClient;
+    let adminClient!: RawTcpClient;
+    let viewClient!: RawTcpClient;
     const authService = new CoreDBMS.AuthService();
 
     await this.describe('User bootstrap (stand-in for GUI user management + forced password change)', async () => {
@@ -267,7 +352,7 @@ class TcpAuthTests extends TestRunner {
 
         const query = await adminClient.send(CommandType.QUERY_DOCUMENTS, { dbName: 'RbacDB', collectionName: 'People', query: {} });
         assert.equal(query.statusCode, 200);
-        assert.equal(query.data.data.documents.length, 1);
+        assert.equal((query.data as QueryPayload | undefined)?.data?.documents.length, 1);
       });
 
       await this.test('View-role user can list databases but cannot create one', async () => {
@@ -297,14 +382,16 @@ class TcpAuthTests extends TestRunner {
 
         const listAfterCreate = await adminClient.send(CommandType.LIST_INDEXES, { dbName: 'RbacDB', collectionName: 'People' });
         assert.equal(listAfterCreate.statusCode, 200);
-        assert.ok(listAfterCreate.data.some((entry) => entry.indexFieldName === 'name'), 'Index list should include the new index');
+        const createdIndexes = (listAfterCreate.data ?? []) as IndexEntry[];
+        assert.ok(createdIndexes.some((entry) => entry.indexFieldName === 'name'), 'Index list should include the new index');
 
         const drop = await adminClient.send(CommandType.DROP_INDEX, { dbName: 'RbacDB', collectionName: 'People', indexName: 'name' });
         assert.equal(drop.statusCode, 200);
 
         const listAfterDrop = await adminClient.send(CommandType.LIST_INDEXES, { dbName: 'RbacDB', collectionName: 'People' });
         assert.equal(listAfterDrop.statusCode, 200);
-        assert.ok(!listAfterDrop.data.some((entry) => entry.indexFieldName === 'name'), 'Index should be gone after drop');
+        const remainingIndexes = (listAfterDrop.data ?? []) as IndexEntry[];
+        assert.ok(!remainingIndexes.some((entry) => entry.indexFieldName === 'name'), 'Index should be gone after drop');
       });
 
       await this.test('View-role user can list indexes but cannot create or drop one', async () => {
@@ -339,7 +426,7 @@ class TcpAuthTests extends TestRunner {
 
     await this.describe('AxioDBCloud client - constructor credentials', async () => {
       await this.test('connect() auto-authenticates when credentials are supplied', async () => {
-        const { AxioDBCloud } = require('../../../axiodb.js');
+        const { AxioDBCloud } = require('../../../axiodb.js') as AxioDBModule;
         const client = new AxioDBCloud(`axiodb://${TCP_HOST}:${TCP_PORT}`, {
           username: 'tcpadmin',
           password: 'TcpAdminPass1',
@@ -347,13 +434,13 @@ class TcpAuthTests extends TestRunner {
 
         await client.connect();
         assert.exists(client.authenticatedUser, 'authenticatedUser should be populated after connect()');
-        assert.equal(client.authenticatedUser.username, 'tcpadmin');
+        assert.equal(client.authenticatedUser?.username, 'tcpadmin');
 
         await client.disconnect();
       });
 
       await this.test('Bad credentials reject connect() without triggering background reconnects', async () => {
-        const { AxioDBCloud } = require('../../../axiodb.js');
+        const { AxioDBCloud } = require('../../../axiodb.js') as AxioDBModule;
         const client = new AxioDBCloud(`axiodb://${TCP_HOST}:${TCP_PORT}`, {
           username: 'tcpadmin',
           password: 'wrong-password',
@@ -367,14 +454,14 @@ class TcpAuthTests extends TestRunner {
         await assert.throws(() => client.connect());
 
         // Give any errant background reconnect attempt a moment to fire before asserting it didn't.
-        await new Promise((resolve) => setTimeout(resolve, 300));
+        await new Promise<void>((resolve) => setTimeout(resolve, 300));
         assert.equal(reconnecting, false, 'Bad credentials must not trigger automatic reconnect attempts');
       });
     });
 
     await this.describe('AxioDBCloud client - connection pooling (maxPoolSize)', async () => {
       await this.test('connect() opens a default pool of 10 connections', async () => {
-        const { AxioDBCloud } = require('../../../axiodb.js');
+        const { AxioDBCloud } = require('../../../axiodb.js') as AxioDBModule;
         const client = new AxioDBCloud(`axiodb://${TCP_HOST}:${TCP_PORT}`, {
           username: 'tcpadmin',
           password: 'TcpAdminPass1',
@@ -388,7 +475,7 @@ class TcpAuthTests extends TestRunner {
       });
 
       await this.test('connect() respects a custom maxPoolSize', async () => {
-        const { AxioDBCloud } = require('../../../axiodb.js');
+        const { AxioDBCloud } = require('../../../axiodb.js') as AxioDBModule;
         const client = new AxioDBCloud(`axiodb://${TCP_HOST}:${TCP_PORT}`, {
           username: 'tcpadmin',
           password: 'TcpAdminPass1',
@@ -402,7 +489,7 @@ class TcpAuthTests extends TestRunner {
       });
 
       await this.test('commands still succeed when routed across a pooled connection', async () => {
-        const { AxioDBCloud } = require('../../../axiodb.js');
+        const { AxioDBCloud } = require('../../../axiodb.js') as AxioDBModule;
         const client = new AxioDBCloud(`axiodb://${TCP_HOST}:${TCP_PORT}`, {
           username: 'tcpadmin',
           password: 'TcpAdminPass1',
@@ -423,7 +510,7 @@ class TcpAuthTests extends TestRunner {
       });
 
       await this.test('sendCommand() routes to the least-busy connection, not round-robin', async () => {
-        const { AxioDBCloud } = require('../../../axiodb.js');
+        const { AxioDBCloud } = require('../../../axiodb.js') as AxioDBModule;
         const client = new AxioDBCloud(`axiodb://${TCP_HOST}:${TCP_PORT}`, {
           username: 'tcpadmin',
           password: 'TcpAdminPass1',
@@ -437,7 +524,7 @@ class TcpAuthTests extends TestRunner {
         // I/O), so firing several here without awaiting leaves pendingCount reflecting
         // all of them even though none has resolved yet - simulating one pool member
         // stuck on slow work while the others sit idle.
-        const busyRequests = [];
+        const busyRequests: Promise<unknown>[] = [];
         for (let i = 0; i < 5; i += 1) {
           busyRequests.push(busyConnection.sendCommand(CommandType.GET_INSTANCE_INFO, {}));
         }
@@ -455,7 +542,7 @@ class TcpAuthTests extends TestRunner {
 
     await this.describe('AxioDBCloud client - error handling regression', async () => {
       await this.test('connect() to an unreachable port rejects cleanly without crashing the process', async () => {
-        const { AxioDBCloud } = require('../../../axiodb.js');
+        const { AxioDBCloud } = require('../../../axiodb.js') as AxioDBModule;
         // Deliberately does NOT attach client.on('error', ...) - this is exactly the
         // scenario that used to crash the whole process via Node's "throw on unhandled
         // EventEmitter 'error' event" behavior, even with a .catch() on connect().
@@ -471,9 +558,10 @@ class TcpAuthTests extends TestRunner {
         const client = await this.authenticatedClient('tcpadmin', 'TcpAdminPass1');
         const res = await client.send(CommandType.GET_SYSTEM_INFO);
         assert.equal(res.statusCode, 200);
-        assert.exists(res.data.process);
-        assert.exists(res.data.memory);
-        assert.exists(res.data.services);
+        const data = res.data as AuthDataPayload | undefined;
+        assert.exists(data?.process);
+        assert.exists(data?.memory);
+        assert.exists(data?.services);
         client.close();
       });
 
@@ -481,8 +569,9 @@ class TcpAuthTests extends TestRunner {
         const client = await this.authenticatedClient('tcpadmin', 'TcpAdminPass1');
         const res = await client.send(CommandType.GET_DASHBOARD_STATS);
         assert.equal(res.statusCode, 200);
-        assert.exists(res.data.totalDatabases);
-        assert.exists(res.data.storageInfo);
+        const data = res.data as AuthDataPayload | undefined;
+        assert.exists(data?.totalDatabases);
+        assert.exists(data?.storageInfo);
         client.close();
       });
 
@@ -496,7 +585,8 @@ class TcpAuthTests extends TestRunner {
         const res = await superCl.send(CommandType.LIST_USERS);
         assert.equal(res.statusCode, 200);
         assert.ok(Array.isArray(res.data));
-        assert.ok(res.data.some((u) => u.username === 'tcpsuperadmin'));
+        const users = (res.data ?? []) as UserEntry[];
+        assert.ok(users.some((u) => u.username === 'tcpsuperadmin'));
         superCl.close();
       });
 
@@ -509,7 +599,7 @@ class TcpAuthTests extends TestRunner {
           role: 'View',
         });
         assert.equal(createRes.statusCode, 201);
-        assert.equal(createRes.data.username, 'tcp_test_user');
+        assert.equal((createRes.data as AuthDataPayload | undefined)?.username, 'tcp_test_user');
 
         // 2. Update role
         const updateRoleRes = await client.send(CommandType.UPDATE_USER_ROLE, {
@@ -557,7 +647,8 @@ class TcpAuthTests extends TestRunner {
 
         const listRolesRes = await client.send(CommandType.LIST_ROLES);
         assert.equal(listRolesRes.statusCode, 200);
-        assert.ok(listRolesRes.data.some((r) => r.roleName === 'tcp_custom_role' || r.name === 'tcp_custom_role'));
+        const roles = (listRolesRes.data ?? []) as RoleEntry[];
+        assert.ok(roles.some((r) => r.roleName === 'tcp_custom_role' || r.name === 'tcp_custom_role'));
 
         const deleteRoleRes = await client.send(CommandType.DELETE_ROLE, {
           roleName: 'tcp_custom_role',
@@ -573,24 +664,25 @@ class TcpAuthTests extends TestRunner {
 
         // Unblock tcpview whose password was reset in earlier test
         await authService.changeOwnPassword('tcpview', 'TcpViewReset1', 'TcpViewPass2');
-        const viewClient = await this.authenticatedClient('tcpview', 'TcpViewPass2');
+        const nextViewClient = await this.authenticatedClient('tcpview', 'TcpViewPass2');
 
         // View-only user cannot export
-        const viewExportRes = await viewClient.send(CommandType.EXPORT_DATABASE, { dbName: 'TcpAuthExportDB', chunkIndex: 0 });
+        const viewExportRes = await nextViewClient.send(CommandType.EXPORT_DATABASE, { dbName: 'TcpAuthExportDB', chunkIndex: 0 });
         assert.equal(viewExportRes.statusCode, 403);
-        viewClient.close();
+        nextViewClient.close();
 
         // Superadmin can export
         const exportRes = await superClient.send(CommandType.EXPORT_DATABASE, { dbName: 'TcpAuthExportDB', chunkIndex: 0 });
         assert.equal(exportRes.statusCode, 200);
-        assert.exists(exportRes.data.data);
+        const exportPayload = exportRes.data as AuthDataPayload | undefined;
+        assert.exists(exportPayload?.data);
 
         // Superadmin can import
         await superClient.send(CommandType.DELETE_DB, { dbName: 'TcpAuthExportDB' });
         const importRes = await superClient.send(CommandType.IMPORT_DATABASE, {
           chunkIndex: 0,
           totalChunks: 1,
-          data: exportRes.data.data,
+          data: exportPayload?.data,
           transferId: 'auth-test-import',
         });
         assert.equal(importRes.statusCode, 200);
@@ -602,4 +694,4 @@ class TcpAuthTests extends TestRunner {
   }
 }
 
-module.exports = TcpAuthTests;
+export = TcpAuthTests;

@@ -3,19 +3,17 @@
 <subsystem_role>
 Global rules live in [../AGENTS.md](../AGENTS.md). This file only adds `Test/` specifics — read the root first.
 
-**Role** — the project's whole test surface. No Jest/Mocha — a small hand-rolled runner. Suites are **node-based JavaScript** run against the **compiled** `lib/` build, so `npm run build` must pass first.
+**Role** — the project's whole test surface. No Jest/Mocha — a small hand-rolled runner. Suites are **strict TypeScript** compiled via `Test/tsconfig.json` into gitignored `.test-dist/` and run against the **compiled** `lib/` build, so `npm run build` must pass first.
 </subsystem_role>
 
 <directory_map>
 ## Directory Map
 
-* **`node/`** — Primary Node.js test runner & suites
-  * `run.js` — Orchestrator spawning suites in child processes
-  * `helpers/` — `TestRunner.js` (base class), `assertions.js` (`assert.*`), `fixtures.js` (shared data)
-  * `modules/*.test.js` — 14 integration test suites
-* **`bun/`** — Bun runtime verification test runner
-  * `run.js` (orchestrator), `helpers/`, `modules/*.test.js`
-* **`deno/`** — Deno runtime verification test suite
+* **`node/`** — Unified Node.js & Bun test runner & suites (runtime auto-detected via `process.versions.bun`)
+  * `run.ts` — Orchestrator spawning compiled `.test-dist/node/modules/*.test.js` suites in child processes (`NO_PROXY` set automatically under Bun)
+  * `helpers/` — `TestRunner.ts` (base class), `assertions.ts` (`assert.*`), `fixtures.ts` (shared data)
+  * `modules/*.test.ts` — 14 integration test suites (shared across Node & Bun)
+* **`tsconfig.json`** — Strict TypeScript compiler config emitting to repo-root `.test-dist/`
 </directory_map>
 
 <test_suites>
@@ -42,18 +40,18 @@ npm run bun-test crud          # one suite under Bun — run directly, no permis
 
 ## Writing a suite
 
-```js
-const TestRunner = require('../helpers/TestRunner');
-const { assert } = require('../helpers/assertions');
-const fixtures = require('../helpers/fixtures');
-const fs = require('fs');
-const { AxioDB } = require('../../../lib/config/DB.js');   // compiled output, not source/
+```ts
+import TestRunner = require('../helpers/TestRunner');
+import { assert } from '../helpers/assertions';
+import fixtures = require('../helpers/fixtures');
+import * as fs from 'fs';
+import { AxioDB } from '../../../axiodb.js';   // compiled output, not source/
 
 class MyTests extends TestRunner {
   constructor() { super('My Test Suite'); }
-  async setUp() { /* rm old temp dir, init DB with { HTTP: false, CustomPath: <temp> } */ }
-  async tearDown() { /* rm -rf the temp dir */ }
-  async runTests() {
+  async setUp(): Promise<void> { /* rm old temp dir, init DB with { HTTP: false, CustomPath: <temp> } */ }
+  async tearDown(): Promise<void> { /* rm -rf the temp dir */ }
+  async runTests(): Promise<void> {
     await this.describe('Group', async () => {
       await this.test('does the thing', async () => {
         assert.isSuccess(await this.collection.insert(fixtures.sampleUser()));
@@ -61,10 +59,10 @@ class MyTests extends TestRunner {
     });
   }
 }
-module.exports = MyTests;
+export = MyTests;
 ```
 
-Then register the file in the `testModules` map in `run.js` (key = suite name used on CLI).
+Then register the compiled module path (`./modules/<name>.test.js`) in the `testModules` map in `run.ts` (key = suite name used on CLI).
 </authoring_guide>
 
 <hard_rules>
@@ -74,14 +72,14 @@ Then register the file in the `testModules` map in `run.js` (key = suite name us
 * Use `fixtures` for data, not inline literals, where a fixture fits.
 * Always clean up in `setUp()` **and** `tearDown()` — leave no temp dirs; tests must be re-runnable and parallel-safe.
 * A `setUp()`/`runTests()` throw already counts as a failure (see `TestRunner.run`) — don't swallow it.
-* `fixtures.js` is shared; changing it ripples across suites.
-* ESLint ignores `Test/**` — this is plain JS with `require`, not part of the typed core.
+* `fixtures.ts` is shared; changing it ripples across suites.
+* `Test/` uses `Test/tsconfig.json` (`strict: true`, no `any`, CommonJS `export =`); ESLint still ignores `Test/**`.
 </hard_rules>
 
 <done_checklist>
 ## Done for this folder
 
 - [ ] `npm run build` first, then the affected suite(s) green
-- [ ] New/changed feature has a suite; new suite registered in `run.js`
+- [ ] New/changed feature has a suite; new suite registered in `run.ts`
 - [ ] Temp dirs cleaned; no leaked DB instances; CI gates (auth, tcp-*, http-api, mcp-functional, crud/transaction/read/crash-recovery/mcp-confirm) considered
 </done_checklist>

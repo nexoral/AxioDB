@@ -1,20 +1,24 @@
-/* eslint-disable @typescript-eslint/no-require-imports */
-/* eslint-disable no-undef */
+import * as fs from 'fs';
+import * as path from 'path';
+import * as net from 'net';
+import * as crypto from 'crypto';
+import * as selfsigned from 'selfsigned';
 
-const fs = require('fs');
-const path = require('path');
-const net = require('net');
-const crypto = require('crypto');
-const selfsigned = require('selfsigned');
+import TestRunner = require('../helpers/TestRunner');
+import { assert } from '../helpers/assertions';
 
-const TestRunner = require('../helpers/TestRunner');
-const { assert } = require('../helpers/assertions');
-
-const { AxioDB, AxioDBCloud } = require('../../../axiodb.js');
-const { MessageFramer, MessageBuffer } = require('../../../lib/tcp/config/protocol');
+import { AxioDB, AxioDBCloud } from '../../../axiodb.js';
+import { MessageFramer, MessageBuffer } from '../../../lib/tcp/config/protocol';
+import { CommandType } from '../../../lib/tcp/types/command.types';
 
 const TCP_HOST = '127.0.0.1';
 const TCP_PORT = 27019;
+
+interface QueryDocumentsResult {
+  data: {
+    documents: Record<string, unknown>[];
+  };
+}
 
 /**
  * TLS suite: server started with `TLS: true` + a self-signed cert (generated in pure JS via
@@ -23,16 +27,17 @@ const TCP_PORT = 27019;
  * is a hard singleton and this scenario needs a differently-configured instance (TLS on).
  */
 class TcpTlsTests extends TestRunner {
+  private readonly testDir = './Test/TestTcpTls';
+  private readonly certDir = './Test/TestTcpTls/certs';
+  private dbInstance: AxioDB | null = null;
+  private certPath: string | null = null;
+  private keyPath: string | null = null;
+
   constructor() {
     super('TCP (AxioDBCloud) TLS Test Suite');
-    this.testDir = './Test/TestTcpTls';
-    this.certDir = './Test/TestTcpTls/certs';
-    this.dbInstance = null;
-    this.certPath = null;
-    this.keyPath = null;
   }
 
-  async setUp() {
+  async setUp(): Promise<void> {
     this.log('Setting up test environment...', 'info');
 
     if (fs.existsSync(this.testDir)) {
@@ -42,7 +47,6 @@ class TcpTlsTests extends TestRunner {
 
     const attrs = [{ name: 'commonName', value: 'localhost' }];
     const pems = await selfsigned.generate(attrs, {
-      days: 1,
       keySize: 2048,
       // Client connects via TCP_HOST (127.0.0.1), so the cert needs an IP-type SAN entry
       // for it, not just the DNS name - Node's TLS validation checks IP connections
@@ -76,13 +80,13 @@ class TcpTlsTests extends TestRunner {
     this.log('Test environment ready', 'success');
   }
 
-  async waitForServerReady(retries = 50, delayMs = 200) {
+  private async waitForServerReady(retries = 50, delayMs = 200): Promise<void> {
     for (let i = 0; i < retries; i += 1) {
       const client = new AxioDBCloud(`axiodb://${TCP_HOST}:${TCP_PORT}`, {
         timeout: 2000,
         maxPoolSize: 1,
         tls: true,
-        tlsCAPath: this.certPath,
+        tlsCAPath: this.certPath ?? undefined,
       });
       client.on('error', () => {});
       try {
@@ -92,12 +96,12 @@ class TcpTlsTests extends TestRunner {
       } catch {
         // server not listening yet
       }
-      await new Promise((resolve) => setTimeout(resolve, delayMs));
+      await new Promise<void>((resolve) => setTimeout(resolve, delayMs));
     }
     throw new Error('TCP (TLS) server did not become ready in time');
   }
 
-  async tearDown() {
+  async tearDown(): Promise<void> {
     this.log('Cleaning up...', 'info');
     if (fs.existsSync(this.testDir)) {
       fs.rmSync(this.testDir, { recursive: true, force: true });
@@ -105,19 +109,19 @@ class TcpTlsTests extends TestRunner {
     this.log('Cleanup complete', 'success');
   }
 
-  async runTests() {
+  async runTests(): Promise<void> {
     await this.describe('TLS-encrypted TCP connection', async () => {
       await this.test('a client with the matching CA connects and can perform CRUD over TLS', async () => {
         const client = new AxioDBCloud(`axiodb://${TCP_HOST}:${TCP_PORT}`, {
           tls: true,
-          tlsCAPath: this.certPath,
+          tlsCAPath: this.certPath ?? undefined,
         });
         await client.connect();
 
         const db = await client.createDB('TlsDB');
         const users = await db.createCollection('Users');
         await users.insert({ name: 'Alice' });
-        const results = await users.query({}).exec();
+        const results = (await users.query({}).exec()) as QueryDocumentsResult;
         assert.equal(results.data.documents.length, 1);
 
         await client.disconnect();
@@ -149,12 +153,12 @@ class TcpTlsTests extends TestRunner {
         const buffer = new MessageBuffer();
         let gotValidResponse = false;
 
-        const outcome = await new Promise((resolve) => {
+        const outcome = await new Promise<string>((resolve) => {
           socket.once('connect', () => {
             const id = crypto.randomUUID();
-            socket.write(MessageFramer.encode({ id, command: 'PING', params: {} }));
+            socket.write(MessageFramer.encode({ id, command: CommandType.PING, params: {} }));
           });
-          socket.on('data', (chunk) => {
+          socket.on('data', (chunk: Buffer) => {
             try {
               const messages = buffer.addChunk(chunk);
               if (messages.length > 0) {
@@ -179,4 +183,4 @@ class TcpTlsTests extends TestRunner {
   }
 }
 
-module.exports = TcpTlsTests;
+export = TcpTlsTests;
