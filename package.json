@@ -19,8 +19,8 @@
   ],
   "scripts": {
     "build:test": "tsc -p Test/tsconfig.json",
-    "node-test": "npm run build:test && node ./.test-dist/node/run.js",
-    "bun-test": "bun run build:test && bun ./.test-dist/node/run.js",
+    "node-test": "npm run build:test && node ./.test-dist/run.js",
+    "bun-test": "bun run build:test && bun ./.test-dist/run.js",
     "test": "npm run node-test --",
     "benchmark": "node -e \"if (!require('fs').existsSync('./lib/config/DB.js')) require('child_process').execSync('npm run build', { stdio: 'inherit' });\" && node ./benchmark/run.js",
     "bun-benchmark": "bun ./benchmark/run.js",

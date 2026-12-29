@@ -5,10 +5,10 @@ import * as fs from 'fs';
 
 import TestRunner = require('../helpers/TestRunner');
 import { assert } from '../helpers/assertions';
-import { AxioDB } from '../../../axiodb.js';
-import type { AxioDB as LibAxioDB } from '../../../lib/Services/Indexation.operation';
-import { buildMcpTools, type RegisteredTool } from '../../../lib/Helper/mcp/McpTools.helper.js';
-import AuthSeeder from '../../../lib/Services/Auth/AuthSeeder.service';
+import { AxioDB } from '../../axiodb.js';
+import type { AxioDB as LibAxioDB } from '../../lib/Services/Indexation.operation';
+import { buildMcpTools, type RegisteredTool } from '../../lib/Helper/mcp/McpTools.helper.js';
+import AuthSeeder from '../../lib/Services/Auth/AuthSeeder.service';
 
 interface McpResponsePayload {
   statusCode: number;

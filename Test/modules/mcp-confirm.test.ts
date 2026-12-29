@@ -10,9 +10,9 @@ import {
   ADDITIVE,
   DESTRUCTIVE,
   type ElicitationServer,
-} from '../../../lib/Helper/mcp/McpConfirmation.helper.js';
+} from '../../lib/Helper/mcp/McpConfirmation.helper.js';
 
-const MCP_TOOLS_FILE = path.join(__dirname, '..', '..', '..', 'source', 'Helper', 'mcp', 'McpTools.helper.ts');
+const MCP_TOOLS_FILE = path.join(__dirname, '..', '..', 'source', 'Helper', 'mcp', 'McpTools.helper.ts');
 
 // Tools that carry destructiveHint but deliberately have no elicitation gate, with the reason.
 const UNGATED_DESTRUCTIVE: Record<string, string> = {

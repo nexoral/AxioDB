@@ -14,9 +14,9 @@ import { spawn } from 'child_process';
 
 import TestRunner = require('../helpers/TestRunner');
 import { assert } from '../helpers/assertions';
-import { General } from '../../../lib/config/Keys/Keys.js';
+import { General } from '../../lib/config/Keys/Keys.js';
 
-const LIB_DB_PATH = path.resolve(__dirname, '../../../axiodb.js');
+const LIB_DB_PATH = path.resolve(__dirname, '../../axiodb.js');
 
 interface InsertVerifyPayload {
   count: number;

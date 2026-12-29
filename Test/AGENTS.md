@@ -9,10 +9,9 @@ Global rules live in [../AGENTS.md](../AGENTS.md). This file only adds `Test/` s
 <directory_map>
 ## Directory Map
 
-* **`node/`** — Unified Node.js & Bun test runner & suites (runtime auto-detected via `process.versions.bun`)
-  * `run.ts` — Orchestrator spawning compiled `.test-dist/node/modules/*.test.js` suites in child processes (`NO_PROXY` set automatically under Bun)
-  * `helpers/` — `TestRunner.ts` (base class), `assertions.ts` (`assert.*`), `fixtures.ts` (shared data)
-  * `modules/*.test.ts` — 14 integration test suites (shared across Node & Bun)
+* **`run.ts`** — Unified Node.js & Bun orchestrator spawning compiled `.test-dist/modules/*.test.js` suites in child processes (runtime auto-detected via `process.versions.bun`; `NO_PROXY` set automatically under Bun)
+* **`helpers/`** — `TestRunner.ts` (base class), `assertions.ts` (`assert.*`), `fixtures.ts` (shared data)
+* **`modules/*.test.ts`** — 14 integration test suites (shared across Node & Bun)
 * **`tsconfig.json`** — Strict TypeScript compiler config emitting to repo-root `.test-dist/`
 </directory_map>
 
@@ -45,7 +44,7 @@ import TestRunner = require('../helpers/TestRunner');
 import { assert } from '../helpers/assertions';
 import fixtures = require('../helpers/fixtures');
 import * as fs from 'fs';
-import { AxioDB } from '../../../axiodb.js';   // compiled output, not source/
+import { AxioDB } from '../../axiodb.js';   // compiled output, not source/
 
 class MyTests extends TestRunner {
   constructor() { super('My Test Suite'); }
@@ -68,7 +67,7 @@ Then register the compiled module path (`./modules/<name>.test.js`) in the `test
 <hard_rules>
 ## Hard rules
 
-* Require from `../../../lib/...` — tests run against the build. Rebuild before trusting results.
+* Require from `../../axiodb.js` or `../../lib/...` — tests run against the build. Rebuild before trusting results.
 * Use `fixtures` for data, not inline literals, where a fixture fits.
 * Always clean up in `setUp()` **and** `tearDown()` — leave no temp dirs; tests must be re-runnable and parallel-safe.
 * A `setUp()`/`runTests()` throw already counts as a failure (see `TestRunner.run`) — don't swallow it.

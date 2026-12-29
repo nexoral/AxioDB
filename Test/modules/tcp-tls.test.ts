@@ -7,9 +7,9 @@ import * as selfsigned from 'selfsigned';
 import TestRunner = require('../helpers/TestRunner');
 import { assert } from '../helpers/assertions';
 
-import { AxioDB, AxioDBCloud } from '../../../axiodb.js';
-import { MessageFramer, MessageBuffer } from '../../../lib/tcp/config/protocol';
-import { CommandType } from '../../../lib/tcp/types/command.types';
+import { AxioDB, AxioDBCloud } from '../../axiodb.js';
+import { MessageFramer, MessageBuffer } from '../../lib/tcp/config/protocol';
+import { CommandType } from '../../lib/tcp/types/command.types';
 
 const TCP_HOST = '127.0.0.1';
 const TCP_PORT = 27019;

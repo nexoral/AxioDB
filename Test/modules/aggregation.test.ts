@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import TestRunner = require('../helpers/TestRunner');
 import { assert } from '../helpers/assertions';
-import { AxioDB, OperatorRegistry, InstanceTypes } from '../../../axiodb.js';
+import { AxioDB, OperatorRegistry, InstanceTypes } from '../../axiodb.js';
 
 type DatabaseInstance = Awaited<ReturnType<AxioDB['createDB']>>;
 type CollectionInstance = Awaited<ReturnType<DatabaseInstance['createCollection']>>;

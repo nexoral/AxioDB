@@ -6,12 +6,12 @@ import { execFileSync } from 'child_process';
 import TestRunner = require('../helpers/TestRunner');
 import { assert } from '../helpers/assertions';
 import fixtures = require('../helpers/fixtures');
-import { AxioDB } from '../../../axiodb.js';
-import countDocumentsInFolder from '../../../lib/server/helper/documentCounterInFolder.helper.js';
-import FileManager from '../../../lib/engine/Filesystem/FileManager.js';
-import FolderManager from '../../../lib/engine/Filesystem/FolderManager.js';
-import TarHelper from '../../../lib/Helper/Tar.helper.js';
-import { unzipFile, UnsafeArchiveError, tarGzFolder } from '../../../lib/utility/ZipUnzip.utils.js';
+import { AxioDB } from '../../axiodb.js';
+import countDocumentsInFolder from '../../lib/server/helper/documentCounterInFolder.helper.js';
+import FileManager from '../../lib/engine/Filesystem/FileManager.js';
+import FolderManager from '../../lib/engine/Filesystem/FolderManager.js';
+import TarHelper from '../../lib/Helper/Tar.helper.js';
+import { unzipFile, UnsafeArchiveError, tarGzFolder } from '../../lib/utility/ZipUnzip.utils.js';
 
 type DatabaseInstance = Awaited<ReturnType<AxioDB['createDB']>>;
 type CollectionInstance = Awaited<ReturnType<DatabaseInstance['createCollection']>>;
@@ -1129,7 +1129,7 @@ class CRUDTests extends TestRunner {
         `;
         const runtime = (process.versions as Record<string, string | undefined>)?.bun ? 'bun' : (process.execPath || 'node');
         const stdout = execFileSync(runtime, ['-e', script], {
-          cwd: path.resolve(__dirname, '../../..'),
+          cwd: path.resolve(__dirname, '../..'),
           encoding: 'utf8',
         });
         const line = stdout.split('\n').find((l) => l.startsWith('LOCK_STATUS='));
@@ -1173,7 +1173,7 @@ class CRUDTests extends TestRunner {
         `;
         const runtime = (process.versions as Record<string, string | undefined>)?.bun ? 'bun' : (process.execPath || 'node');
         const stdout = execFileSync(runtime, ['-e', script], {
-          cwd: path.resolve(__dirname, '../../..'),
+          cwd: path.resolve(__dirname, '../..'),
           encoding: 'utf8',
         });
         const line = stdout.split('\n').find((l) => l.startsWith('STALE_STATUS='));

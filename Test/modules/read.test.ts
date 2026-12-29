@@ -3,8 +3,8 @@ import { Worker } from 'worker_threads';
 import TestRunner = require('../helpers/TestRunner');
 import { assert } from '../helpers/assertions';
 import fixtures = require('../helpers/fixtures');
-import { AxioDB } from '../../../axiodb.js';
-import { workerSearchScript } from '../../../lib/engine/node/workerScript.engine.js';
+import { AxioDB } from '../../axiodb.js';
+import { workerSearchScript } from '../../lib/engine/node/workerScript.engine.js';
 
 type DatabaseInstance = Awaited<ReturnType<AxioDB['createDB']>>;
 type CollectionInstance = Awaited<ReturnType<DatabaseInstance['createCollection']>>;
@@ -68,6 +68,7 @@ class ReadOptimizationTests extends TestRunner {
     for (let i = 0; i < totalDocs; i += batchSize) {
       const batch = fixtures.generateUsers(batchSize, i);
       await this.collection.insertMany(batch);
+      this.log(`Inserted ${Math.min(i + batchSize, totalDocs)}/${totalDocs} documents`, 'gray');
     }
 
     this.log(`Test environment ready with ${totalDocs} documents`, 'success');

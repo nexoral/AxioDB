@@ -103,8 +103,8 @@ interface HttpServerHelperLike {
   close(): Promise<void>;
 }
 
-const { AxioDB } = require('../../../axiodb.js') as AxioDBModule;
-const { getAxioDBPackageInfo } = require('../../../lib/Helper/PackageInfo.helper.js') as PackageInfoModule;
+const { AxioDB } = require('../../axiodb.js') as AxioDBModule;
+const { getAxioDBPackageInfo } = require('../../lib/Helper/PackageInfo.helper.js') as PackageInfoModule;
 
 const PORT = 27018;
 
@@ -1155,10 +1155,10 @@ class HTTPAPITests extends TestRunner {
     await this.describe('Error handling', async () => {
       await this.test('POST /api/operation/create/ - oversized body returns 413 Payload Too Large (SEC-24)', async () => {
         const HttpServerHelper = getDefaultOrModule<new (router: HttpRouterLike, options?: { bodyLimit?: number }) => HttpServerHelperLike>(
-          require('../../../lib/Helper/http/HttpServer.helper')
+          require('../../lib/Helper/http/HttpServer.helper')
         );
         const HttpRouter = getDefaultOrModule<new () => HttpRouterLike>(
-          require('../../../lib/Helper/http/HttpRouter.helper')
+          require('../../lib/Helper/http/HttpRouter.helper')
         );
 
         const router = new HttpRouter();

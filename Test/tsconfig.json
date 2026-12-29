@@ -12,6 +12,6 @@
     "noEmitOnError": true,
     "types": ["node"]
   },
-  "include": ["./node/**/*.ts"],
+  "include": ["./run.ts", "./helpers/**/*.ts", "./modules/**/*.ts"],
   "exclude": ["../node_modules", "../.test-dist"]
 }

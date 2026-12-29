@@ -82,7 +82,7 @@ function runTestModule(name: string, modulePath: string): Promise<SuiteRunResult
     const runtime = isBun ? 'bun' : (process.execPath || 'node');
     const noProxyList = 'localhost,127.0.0.1,::1';
     const child = spawn(runtime, ['-e', runnerCode], {
-      cwd: path.join(__dirname, '../..'),
+      cwd: path.join(__dirname, '..'),
       stdio: 'inherit',
       env: isBun
         ? {

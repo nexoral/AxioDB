@@ -3,14 +3,14 @@ import * as crypto from 'crypto';
 import * as fs from 'fs';
 import TestRunner = require('../helpers/TestRunner');
 import { assert } from '../helpers/assertions';
-import { MessageFramer, MessageBuffer } from '../../../lib/tcp/config/protocol';
-import { CommandType } from '../../../lib/tcp/types/command.types';
+import { MessageFramer, MessageBuffer } from '../../lib/tcp/config/protocol';
+import { CommandType } from '../../lib/tcp/types/command.types';
 import {
   MAX_BUFFER_SIZE,
   ErrorMessage,
   MAX_CONNECTIONS_PER_IP,
   CONNECTION_RATE_LIMIT_MAX_ATTEMPTS,
-} from '../../../lib/tcp/config/keys';
+} from '../../lib/tcp/config/keys';
 
 interface TcpResponseMessage {
   id: string;
@@ -70,7 +70,7 @@ interface ImportPayload {
   isLast?: boolean;
 }
 
-const { AxioDB, CoreDBMS } = require('../../../axiodb.js') as AxioDBModule;
+const { AxioDB, CoreDBMS } = require('../../axiodb.js') as AxioDBModule;
 
 const TCP_HOST = '127.0.0.1';
 const TCP_PORT = 27019;

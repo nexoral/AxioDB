@@ -4,8 +4,8 @@ import * as fs from 'fs';
 import * as path from 'path';
 import TestRunner = require('../helpers/TestRunner');
 import { assert } from '../helpers/assertions';
-import { MessageFramer, MessageBuffer } from '../../../lib/tcp/config/protocol';
-import { CommandType } from '../../../lib/tcp/types/command.types';
+import { MessageFramer, MessageBuffer } from '../../lib/tcp/config/protocol';
+import { CommandType } from '../../lib/tcp/types/command.types';
 
 interface TcpResponseData {
   transactionId?: string;
@@ -49,7 +49,7 @@ interface AxioDBModule {
   };
 }
 
-const { AxioDB, CoreDBMS } = require('../../../axiodb.js') as AxioDBModule;
+const { AxioDB, CoreDBMS } = require('../../axiodb.js') as AxioDBModule;
 const { TransactionManager } = CoreDBMS;
 
 const TCP_HOST = '127.0.0.1';

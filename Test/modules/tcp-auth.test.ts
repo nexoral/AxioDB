@@ -3,8 +3,8 @@ import * as crypto from 'crypto';
 import * as fs from 'fs';
 import TestRunner = require('../helpers/TestRunner');
 import { assert } from '../helpers/assertions';
-import { MessageFramer, MessageBuffer } from '../../../lib/tcp/config/protocol';
-import { CommandType } from '../../../lib/tcp/types/command.types';
+import { MessageFramer, MessageBuffer } from '../../lib/tcp/config/protocol';
+import { CommandType } from '../../lib/tcp/types/command.types';
 
 interface TcpResponseMessage {
   id: string;
@@ -85,7 +85,7 @@ interface AuthDataPayload {
   data?: unknown;
 }
 
-const { AxioDB, CoreDBMS } = require('../../../axiodb.js') as AxioDBModule;
+const { AxioDB, CoreDBMS } = require('../../axiodb.js') as AxioDBModule;
 
 const TCP_HOST = '127.0.0.1';
 const TCP_PORT = 27019;
@@ -426,7 +426,7 @@ class TcpAuthTests extends TestRunner {
 
     await this.describe('AxioDBCloud client - constructor credentials', async () => {
       await this.test('connect() auto-authenticates when credentials are supplied', async () => {
-        const { AxioDBCloud } = require('../../../axiodb.js') as AxioDBModule;
+        const { AxioDBCloud } = require('../../axiodb.js') as AxioDBModule;
         const client = new AxioDBCloud(`axiodb://${TCP_HOST}:${TCP_PORT}`, {
           username: 'tcpadmin',
           password: 'TcpAdminPass1',
@@ -440,7 +440,7 @@ class TcpAuthTests extends TestRunner {
       });
 
       await this.test('Bad credentials reject connect() without triggering background reconnects', async () => {
-        const { AxioDBCloud } = require('../../../axiodb.js') as AxioDBModule;
+        const { AxioDBCloud } = require('../../axiodb.js') as AxioDBModule;
         const client = new AxioDBCloud(`axiodb://${TCP_HOST}:${TCP_PORT}`, {
           username: 'tcpadmin',
           password: 'wrong-password',
@@ -461,7 +461,7 @@ class TcpAuthTests extends TestRunner {
 
     await this.describe('AxioDBCloud client - connection pooling (maxPoolSize)', async () => {
       await this.test('connect() opens a default pool of 10 connections', async () => {
-        const { AxioDBCloud } = require('../../../axiodb.js') as AxioDBModule;
+        const { AxioDBCloud } = require('../../axiodb.js') as AxioDBModule;
         const client = new AxioDBCloud(`axiodb://${TCP_HOST}:${TCP_PORT}`, {
           username: 'tcpadmin',
           password: 'TcpAdminPass1',
@@ -475,7 +475,7 @@ class TcpAuthTests extends TestRunner {
       });
 
       await this.test('connect() respects a custom maxPoolSize', async () => {
-        const { AxioDBCloud } = require('../../../axiodb.js') as AxioDBModule;
+        const { AxioDBCloud } = require('../../axiodb.js') as AxioDBModule;
         const client = new AxioDBCloud(`axiodb://${TCP_HOST}:${TCP_PORT}`, {
           username: 'tcpadmin',
           password: 'TcpAdminPass1',
@@ -489,7 +489,7 @@ class TcpAuthTests extends TestRunner {
       });
 
       await this.test('commands still succeed when routed across a pooled connection', async () => {
-        const { AxioDBCloud } = require('../../../axiodb.js') as AxioDBModule;
+        const { AxioDBCloud } = require('../../axiodb.js') as AxioDBModule;
         const client = new AxioDBCloud(`axiodb://${TCP_HOST}:${TCP_PORT}`, {
           username: 'tcpadmin',
           password: 'TcpAdminPass1',
@@ -510,7 +510,7 @@ class TcpAuthTests extends TestRunner {
       });
 
       await this.test('sendCommand() routes to the least-busy connection, not round-robin', async () => {
-        const { AxioDBCloud } = require('../../../axiodb.js') as AxioDBModule;
+        const { AxioDBCloud } = require('../../axiodb.js') as AxioDBModule;
         const client = new AxioDBCloud(`axiodb://${TCP_HOST}:${TCP_PORT}`, {
           username: 'tcpadmin',
           password: 'TcpAdminPass1',
@@ -542,7 +542,7 @@ class TcpAuthTests extends TestRunner {
 
     await this.describe('AxioDBCloud client - error handling regression', async () => {
       await this.test('connect() to an unreachable port rejects cleanly without crashing the process', async () => {
-        const { AxioDBCloud } = require('../../../axiodb.js') as AxioDBModule;
+        const { AxioDBCloud } = require('../../axiodb.js') as AxioDBModule;
         // Deliberately does NOT attach client.on('error', ...) - this is exactly the
         // scenario that used to crash the whole process via Node's "throw on unhandled
         // EventEmitter 'error' event" behavior, even with a .catch() on connect().

@@ -3,7 +3,7 @@ import * as path from 'path';
 import { execFileSync } from 'child_process';
 import TestRunner = require('../helpers/TestRunner');
 import { assert } from '../helpers/assertions';
-import { AxioDB, InstanceTypes } from '../../../axiodb.js';
+import { AxioDB, InstanceTypes } from '../../axiodb.js';
 
 const InMemoryCache = InstanceTypes.InMemoryCache;
 
@@ -236,7 +236,7 @@ class CacheOptionsTests extends TestRunner {
         `;
         const runtime = (process.versions as Record<string, string | undefined>)?.bun ? 'bun' : (process.execPath || 'node');
         const stdout = execFileSync(runtime, ['-e', script], {
-          cwd: path.resolve(__dirname, '../../..'),
+          cwd: path.resolve(__dirname, '../..'),
           encoding: 'utf8',
         });
         const line = stdout.split('\n').find((l) => l.startsWith('CHILD_RESULT='));

@@ -1,13 +1,13 @@
 import * as fs from 'fs';
 import TestRunner = require('../helpers/TestRunner');
 import { assert } from '../helpers/assertions';
-import { AxioDB } from '../../../axiodb.js';
-import { General } from '../../../lib/config/Keys/Keys.js';
-import Transaction from '../../../lib/Services/Transaction/Transaction.service.js';
-import TransactionRegistry from '../../../lib/Services/Transaction/TransactionRegistry.service.js';
-import WriteAheadLog from '../../../lib/Services/Transaction/WriteAheadLog.service.js';
-import TransactionController from '../../../lib/server/controller/Transaction/Transaction.controller.js';
-import LockManager from '../../../lib/Services/Transaction/LockManager.service.js';
+import { AxioDB } from '../../axiodb.js';
+import { General } from '../../lib/config/Keys/Keys.js';
+import Transaction from '../../lib/Services/Transaction/Transaction.service.js';
+import TransactionRegistry from '../../lib/Services/Transaction/TransactionRegistry.service.js';
+import WriteAheadLog from '../../lib/Services/Transaction/WriteAheadLog.service.js';
+import TransactionController from '../../lib/server/controller/Transaction/Transaction.controller.js';
+import LockManager from '../../lib/Services/Transaction/LockManager.service.js';
 
 type DatabaseInstance = Awaited<ReturnType<AxioDB['createDB']>>;
 type CollectionInstance = Awaited<ReturnType<DatabaseInstance['createCollection']>>;

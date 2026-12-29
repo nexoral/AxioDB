@@ -83,7 +83,7 @@ interface JsonBody {
   } & ArrayLike<unknown>;
 }
 
-const { AxioDB, CoreDBMS } = require('../../../axiodb.js') as AxioDBModule;
+const { AxioDB, CoreDBMS } = require('../../axiodb.js') as AxioDBModule;
 
 const BASE_URL = 'http://localhost:27018/api';
 
@@ -272,10 +272,10 @@ class AuthTests extends TestRunner {
 
       await this.test('Untrusted direct connection ignores fake X-Forwarded-For header', async () => {
         const HttpServerHelper = getDefaultOrModule<new (router: HttpRouterLike) => HttpServerHelperLike>(
-          require('../../../lib/Helper/http/HttpServer.helper')
+          require('../../lib/Helper/http/HttpServer.helper')
         );
         const HttpRouter = getDefaultOrModule<new () => HttpRouterLike>(
-          require('../../../lib/Helper/http/HttpRouter.helper')
+          require('../../lib/Helper/http/HttpRouter.helper')
         );
 
         const router = new HttpRouter();
@@ -572,7 +572,7 @@ class AuthTests extends TestRunner {
 
       await this.test('SessionStore TTL boundary: session expires immediately once expiresAt is exceeded', async () => {
         const SessionStore = getDefaultOrModule<SessionStoreLike>(
-          require('../../../lib/Services/Auth/SessionStore.service')
+          require('../../lib/Services/Auth/SessionStore.service')
         );
         const store = typeof SessionStore.getInstance === 'function' ? SessionStore.getInstance() : SessionStore;
         const testSession = store.createSession('boundaryUser', 'View', false);
@@ -670,7 +670,7 @@ class AuthTests extends TestRunner {
       });
 
       await this.test('A valid archive that is not an AxioDB export is rejected and leaves no trash', async () => {
-        const { tarGzFolder } = require('../../../lib/utility/ZipUnzip.utils.js') as ZipUnzipModule;
+        const { tarGzFolder } = require('../../lib/utility/ZipUnzip.utils.js') as ZipUnzipModule;
 
         // Well-formed .tar.gz, just not one of ours.
         const work = fs.mkdtempSync(path.join(os.tmpdir(), 'axiodb-notours-'));
@@ -814,9 +814,9 @@ class AuthTests extends TestRunner {
       await this.test('A decompression bomb is aborted mid-stream, not after filling the disk', async () => {
         // The 42.zip shape: a few MB that expands to gigabytes. The guard has to abort while
         // decompressing - checking the size afterwards is too late, the disk is already full.
-        const TarHelper = (require('../../../lib/Helper/Tar.helper.js') as { default: TarHelperStatic }).default;
+        const TarHelper = (require('../../lib/Helper/Tar.helper.js') as { default: TarHelperStatic }).default;
         const { unzipFile, UnsafeArchiveError } =
-          require('../../../lib/utility/ZipUnzip.utils.js') as ZipUnzipModule;
+          require('../../lib/utility/ZipUnzip.utils.js') as ZipUnzipModule;
 
         const work = fs.mkdtempSync(path.join(os.tmpdir(), 'axiodb-bomb-'));
         const bombPath = path.join(work, 'bomb.tar.gz');
@@ -881,8 +881,8 @@ class AuthTests extends TestRunner {
       });
 
       await this.test('Archive entries cannot escape the destination directory', async () => {
-        const TarHelper = (require('../../../lib/Helper/Tar.helper.js') as { default: TarHelperStatic }).default;
-        const { unzipFile } = require('../../../lib/utility/ZipUnzip.utils.js') as ZipUnzipModule;
+        const TarHelper = (require('../../lib/Helper/Tar.helper.js') as { default: TarHelperStatic }).default;
+        const { unzipFile } = require('../../lib/utility/ZipUnzip.utils.js') as ZipUnzipModule;
 
         const work = fs.mkdtempSync(path.join(os.tmpdir(), 'axiodb-slip-'));
         const dest = path.join(work, 'out');
@@ -960,7 +960,7 @@ class AuthTests extends TestRunner {
       });
 
       await this.test('MultipartHelper.parseFile rejects streams with headers > 64KB (SEC-09)', async () => {
-        const MultipartHelper = (require('../../../lib/Helper/http/Multipart.helper.js') as { default: MultipartHelperStatic }).default;
+        const MultipartHelper = (require('../../lib/Helper/http/Multipart.helper.js') as { default: MultipartHelperStatic }).default;
         const boundary = 'test-boundary';
         const stream = new Readable({
           read() {
@@ -1123,7 +1123,7 @@ class AuthTests extends TestRunner {
       });
 
       await this.test('Direct AuthService calls without actor cannot create or reset Super Admin', async () => {
-        const { CoreDBMS: Core } = require('../../../axiodb.js') as AxioDBModule;
+        const { CoreDBMS: Core } = require('../../axiodb.js') as AxioDBModule;
         const authService = new Core.AuthService();
         const createResult = await authService.createUser('no_actor_super', 'NoActorPass1!', 'Super Admin');
         assert.equal(createResult.success, false);
