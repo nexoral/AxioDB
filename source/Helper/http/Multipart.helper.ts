@@ -1,10 +1,11 @@
 import { IncomingMessage } from "http";
 import { PassThrough } from "stream";
 import { MultipartFile } from "./HttpTypes";
+import { MAX_IMPORT_FILE_SIZE } from "../../server/helper/databaseImport.helper";
 
 export default class MultipartHelper {
   public static readonly MAX_HEADER_SIZE = 64 * 1024;
-  public static readonly MAX_FILE_SIZE = 200 * 1024 * 1024;
+  public static readonly MAX_FILE_SIZE = MAX_IMPORT_FILE_SIZE;
 
   public static async parseFile(
     req: IncomingMessage,

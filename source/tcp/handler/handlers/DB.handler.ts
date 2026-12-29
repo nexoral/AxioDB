@@ -10,7 +10,13 @@ import { getSystemInfo } from '../../../Helper/SystemInfo.helper';
 import { AxioHttpRequest } from '../../../Helper/http/HttpTypes';
 import SafeErrorMessage from '../../../Helper/SafeErrorMessage.helper';
 import { tarGzFolder, unzipFile } from '../../../utility/ZipUnzip.utils';
-import { readExportedDatabaseName } from '../../../server/helper/databaseImport.helper';
+import {
+  claimImport,
+  ImportConflictError,
+  MAX_IMPORT_FILE_SIZE,
+  readExportedDatabaseName,
+  releaseImport,
+} from '../../../server/helper/databaseImport.helper';
 import { isReservedDatabaseName } from '../../../config/Keys/Permissions';
 import PathSanitizer from '../../../Helper/PathSanitizer.helper';
 import Logger from '../../../Helper/Logger.helper';
@@ -29,6 +35,9 @@ export interface ActiveImportEntry {
   workDir: string;
   archivePath: string;
   stagingDir: string;
+  totalChunks: number;
+  expectedChunkIndex: number;
+  receivedBytes: number;
   createdAt: number;
 }
 
@@ -323,32 +332,86 @@ export default class DBHandler {
     }
   }
 
-  async handleImportDatabase(requestId: string, params: Params, connectionId: string): Promise<TCPResponse> {
+  async handleImportDatabase(
+    requestId: string,
+    params: Params,
+    connectionId: string,
+    actorUsername?: string,
+    maxImportSize: number = MAX_IMPORT_FILE_SIZE,
+  ): Promise<TCPResponse> {
     const chunkIndex = typeof params.chunkIndex === 'number' ? params.chunkIndex : 0;
     const totalChunks = typeof params.totalChunks === 'number' ? params.totalChunks : 1;
     const chunkBase64 = typeof params.data === 'string' ? params.data : '';
     const transferId = typeof params.transferId === 'string' && params.transferId ? params.transferId : connectionId;
-    const importKey = `${transferId}:import`;
+    const importKey = `${connectionId}:${transferId}:import`;
 
     if (chunkBase64 === '') {
       return { id: requestId, statusCode: StatusCode.BAD_REQUEST, message: 'data is required', error: 'data is required' };
+    }
+    if (!Number.isInteger(totalChunks) || totalChunks < 1) {
+      return { id: requestId, statusCode: StatusCode.BAD_REQUEST, message: 'totalChunks must be a positive integer', error: 'Invalid totalChunks' };
+    }
+    if (!Number.isInteger(chunkIndex) || chunkIndex < 0 || chunkIndex >= totalChunks) {
+      return { id: requestId, statusCode: StatusCode.BAD_REQUEST, message: 'chunkIndex is out of range', error: 'Invalid chunkIndex' };
     }
 
     try {
       let importEntry = this.activeImports.get(importKey);
 
-      if (chunkIndex === 0 || !importEntry) {
+      if (chunkIndex === 0) {
+        if (importEntry) {
+          this.activeImports.delete(importKey);
+          await fs.promises.rm(importEntry.workDir, { recursive: true, force: true }).catch(() => {});
+        }
         const workDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'axiodb-tcp-import-'));
         const archivePath = path.join(workDir, 'archive.tar.gz');
         const stagingDir = path.join(workDir, 'extracted');
         await fs.promises.mkdir(stagingDir, { recursive: true });
 
-        importEntry = { workDir, archivePath, stagingDir, createdAt: Date.now() };
+        importEntry = {
+          workDir,
+          archivePath,
+          stagingDir,
+          totalChunks,
+          expectedChunkIndex: 0,
+          receivedBytes: 0,
+          createdAt: Date.now(),
+        };
         this.activeImports.set(importKey, importEntry);
+      } else {
+        if (!importEntry) {
+          return {
+            id: requestId,
+            statusCode: StatusCode.BAD_REQUEST,
+            message: 'No active import for transferId; send chunkIndex 0 first',
+            error: 'Missing active import',
+          };
+        }
+        if (totalChunks !== importEntry.totalChunks || chunkIndex !== importEntry.expectedChunkIndex) {
+          return {
+            id: requestId,
+            statusCode: StatusCode.BAD_REQUEST,
+            message: `Invalid chunk order: expected chunk ${importEntry.expectedChunkIndex} of ${importEntry.totalChunks}`,
+            error: 'Invalid chunk order',
+          };
+        }
       }
 
       const chunkBuffer = Buffer.from(chunkBase64, 'base64');
+      if (importEntry.receivedBytes + chunkBuffer.length > maxImportSize) {
+        this.activeImports.delete(importKey);
+        await fs.promises.rm(importEntry.workDir, { recursive: true, force: true }).catch(() => {});
+        return {
+          id: requestId,
+          statusCode: StatusCode.PAYLOAD_TOO_LARGE,
+          message: 'Import archive exceeds maximum allowed size',
+          error: 'Payload too large',
+        };
+      }
+
       await fs.promises.appendFile(importEntry.archivePath, chunkBuffer);
+      importEntry.receivedBytes += chunkBuffer.length;
+      importEntry.expectedChunkIndex = chunkIndex + 1;
 
       const isLast = chunkIndex >= totalChunks - 1;
       if (!isLast) {
@@ -362,72 +425,84 @@ export default class DBHandler {
 
       this.activeImports.delete(importKey);
       const { workDir, archivePath, stagingDir } = importEntry;
+      let claimed: string | null = null;
 
       try {
-        await unzipFile(archivePath, stagingDir);
-      } catch (err: unknown) {
-        await fs.promises.rm(workDir, { recursive: true, force: true }).catch(() => {});
+        try {
+          await unzipFile(archivePath, stagingDir);
+        } catch (err: unknown) {
+          return {
+            id: requestId,
+            statusCode: StatusCode.BAD_REQUEST,
+            message: 'Could not read that file as a valid .tar.gz archive',
+            error: SafeErrorMessage.sanitize(err),
+          };
+        }
+
+        let databaseName: string;
+        try {
+          databaseName = readExportedDatabaseName(stagingDir);
+        } catch (err: unknown) {
+          return {
+            id: requestId,
+            statusCode: StatusCode.BAD_REQUEST,
+            message: 'That archive is not a valid AxioDB database export',
+            error: SafeErrorMessage.sanitize(err),
+          };
+        }
+
+        if (isReservedDatabaseName(databaseName)) {
+          return {
+            id: requestId,
+            statusCode: StatusCode.FORBIDDEN,
+            message: `"${databaseName}" is a reserved system database`,
+            error: 'Reserved database',
+          };
+        }
+
+        try {
+          claimImport(databaseName, actorUsername ?? 'another user');
+          claimed = databaseName;
+        } catch (err: unknown) {
+          return {
+            id: requestId,
+            statusCode: StatusCode.CONFLICT,
+            message: err instanceof ImportConflictError ? err.message : 'Database import already in progress',
+            error: 'Import conflict',
+          };
+        }
+
+        const destination = path.join(this.axioDB.GetPath, databaseName);
+        if (fs.existsSync(destination)) {
+          return {
+            id: requestId,
+            statusCode: StatusCode.CONFLICT,
+            message: `"${databaseName}" already exists on this instance. Delete it first if you want to replace it.`,
+            error: 'Database already exists',
+          };
+        }
+
+        const source = path.join(stagingDir, databaseName);
+        try {
+          await fs.promises.rename(source, destination);
+        } catch (err: unknown) {
+          if ((err as { code?: string })?.code !== 'EXDEV') throw err;
+          await fs.promises.cp(source, destination, { recursive: true });
+        }
+
         return {
           id: requestId,
-          statusCode: StatusCode.BAD_REQUEST,
-          message: 'Could not read that file as a valid .tar.gz archive',
-          error: SafeErrorMessage.sanitize(err),
+          statusCode: StatusCode.OK,
+          message: 'Database imported successfully',
+          data: {
+            database: databaseName,
+            totalChunks,
+          },
         };
-      }
-
-      let databaseName: string;
-      try {
-        databaseName = readExportedDatabaseName(stagingDir);
-      } catch (err: unknown) {
+      } finally {
+        if (claimed) releaseImport(claimed);
         await fs.promises.rm(workDir, { recursive: true, force: true }).catch(() => {});
-        return {
-          id: requestId,
-          statusCode: StatusCode.BAD_REQUEST,
-          message: 'That archive is not a valid AxioDB database export',
-          error: SafeErrorMessage.sanitize(err),
-        };
       }
-
-      if (isReservedDatabaseName(databaseName)) {
-        await fs.promises.rm(workDir, { recursive: true, force: true }).catch(() => {});
-        return {
-          id: requestId,
-          statusCode: StatusCode.FORBIDDEN,
-          message: `"${databaseName}" is a reserved system database`,
-          error: 'Reserved database',
-        };
-      }
-
-      const destination = path.join(this.axioDB.GetPath, databaseName);
-      if (fs.existsSync(destination)) {
-        await fs.promises.rm(workDir, { recursive: true, force: true }).catch(() => {});
-        return {
-          id: requestId,
-          statusCode: StatusCode.CONFLICT,
-          message: `"${databaseName}" already exists on this instance. Delete it first if you want to replace it.`,
-          error: 'Database already exists',
-        };
-      }
-
-      const source = path.join(stagingDir, databaseName);
-      try {
-        await fs.promises.rename(source, destination);
-      } catch (err: unknown) {
-        if ((err as { code?: string })?.code !== 'EXDEV') throw err;
-        await fs.promises.cp(source, destination, { recursive: true });
-      }
-
-      await fs.promises.rm(workDir, { recursive: true, force: true }).catch(() => {});
-
-      return {
-        id: requestId,
-        statusCode: StatusCode.OK,
-        message: 'Database imported successfully',
-        data: {
-          database: databaseName,
-          totalChunks,
-        },
-      };
     } catch (error) {
       const entry = this.activeImports.get(importKey);
       if (entry) {
