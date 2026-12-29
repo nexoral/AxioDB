@@ -124,7 +124,7 @@ export default class AuthService {
     username: string,
     currentPassword: string,
     newPassword: string,
-  ): Promise<{ success: boolean; message: string }> {
+  ): Promise<{ success: boolean; message: string; invalidCurrentPassword?: boolean }> {
     const user = await this.findUserByUsername(username);
     if (!user) {
       return { success: false, message: "User not found" };
@@ -135,7 +135,7 @@ export default class AuthService {
       user.passwordHash,
     );
     if (!currentPasswordMatches) {
-      return { success: false, message: "Current password is incorrect" };
+      return { success: false, message: "Current password is incorrect", invalidCurrentPassword: true };
     }
 
     const passwordHash = await PasswordHasher.hashPassword(newPassword);
