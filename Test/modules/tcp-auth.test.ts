@@ -4,6 +4,11 @@ import * as fs from 'fs';
 import TestRunner = require('../helpers/TestRunner');
 import { assert } from '../helpers/assertions';
 import { MessageFramer, MessageBuffer } from '../../lib/tcp/config/protocol';
+import { TCP_COMMAND_PERMISSIONS } from '../../lib/tcp/config/permissions';
+import { CommandHandler } from '../../lib/tcp/handler/CommandHandler';
+import { RequestContext } from '../../lib/tcp/connection/RequestContext';
+import type { ConnectionManager } from '../../lib/tcp/connection/ConnectionManager';
+import type { AxioDB as AxioDBInstance } from '../../lib/Services/Indexation.operation';
 import { CommandType } from '../../lib/tcp/types/command.types';
 
 interface TcpResponseMessage {
@@ -658,6 +663,75 @@ class TcpAuthTests extends TestRunner {
         assert.equal(deleteRoleRes.statusCode, 200);
 
         client.close();
+      });
+
+      await this.test('FIND_BY_IDS requires DOCUMENT_VIEW permission (403 without permission, 200 with permission)', async () => {
+        const superClient = await this.authenticatedClient('tcpsuperadmin', 'TcpSuperPass1');
+
+        const createRoleRes = await superClient.send(CommandType.CREATE_ROLE, {
+          roleName: 'tcp_metrics_only',
+          permissions: ['dashboard:view'],
+        });
+        assert.equal(createRoleRes.statusCode, 201);
+
+        const createUserRes = await superClient.send(CommandType.CREATE_USER, {
+          username: 'tcp_metrics_user',
+          password: 'MetricsTempPassword1!',
+          role: 'tcp_metrics_only',
+        });
+        assert.equal(createUserRes.statusCode, 201);
+
+        const changeRes = await authService.changeOwnPassword(
+          'tcp_metrics_user',
+          'MetricsTempPassword1!',
+          'MetricsPassword1!',
+        );
+        assert.equal(changeRes.success, true);
+
+        const metricsClient = await this.authenticatedClient('tcp_metrics_user', 'MetricsPassword1!');
+        const deniedRes = await metricsClient.send(CommandType.FIND_BY_IDS, {
+          dbName: 'RbacDB',
+          collectionName: 'People',
+          ids: ['nonexistent-doc-id'],
+        });
+        assert.equal(deniedRes.statusCode, 403);
+        metricsClient.close();
+
+        const allowedRes = await superClient.send(CommandType.FIND_BY_IDS, {
+          dbName: 'RbacDB',
+          collectionName: 'People',
+          ids: ['nonexistent-doc-id'],
+        });
+        assert.equal(allowedRes.statusCode, 200);
+
+        await superClient.send(CommandType.DELETE_USER, { username: 'tcp_metrics_user' });
+        await superClient.send(CommandType.DELETE_ROLE, { roleName: 'tcp_metrics_only' });
+        superClient.close();
+      });
+
+      await this.test('CommandHandler fails closed with 403 when a command has no permission mapping', async () => {
+        const mockConnectionManager = {
+          getAuthUser: () => ({ username: 'tcpsuperadmin', role: 'Super Admin' }),
+        } as unknown as ConnectionManager;
+        const handler = new CommandHandler(this.dbInstance as AxioDBInstance, mockConnectionManager, true);
+        const context = new RequestContext(
+          {
+            id: crypto.randomUUID(),
+            command: CommandType.FIND_BY_IDS,
+            params: { dbName: 'RbacDB', collectionName: 'People', ids: ['nonexistent-doc-id'] },
+          },
+          { remoteAddress: TCP_HOST, remotePort: TCP_PORT } as net.Socket,
+          'conn_fail_closed_test',
+        );
+
+        const originalPermission = TCP_COMMAND_PERMISSIONS[CommandType.FIND_BY_IDS];
+        delete TCP_COMMAND_PERMISSIONS[CommandType.FIND_BY_IDS];
+        try {
+          const response = await handler.handleRequest(context);
+          assert.equal(response.statusCode, 403);
+        } finally {
+          TCP_COMMAND_PERMISSIONS[CommandType.FIND_BY_IDS] = originalPermission;
+        }
       });
 
       await this.test('EXPORT_DATABASE and IMPORT_DATABASE RBAC enforcement', async () => {
