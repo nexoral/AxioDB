@@ -416,12 +416,14 @@ class AuthTests extends TestRunner {
           assert.equal(okRes.status, 200);
           this.adminCookie = extractCookie(okRes);
 
-          const freshFailureRes = await fetch(`${BASE_URL}/auth/change-password`, {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json', ...authCookieHeader(this.adminCookie) },
-            body: JSON.stringify({ currentPassword: 'wrong-after-reset', newPassword: 'NewAdminPass2' }),
-          });
-          assert.equal(freshFailureRes.status, 400, 'Failure counter should reset after a successful password change');
+          for (let i = 0; i < 2; i++) {
+            const freshFailureRes = await fetch(`${BASE_URL}/auth/change-password`, {
+              method: 'PATCH',
+              headers: { 'Content-Type': 'application/json', ...authCookieHeader(this.adminCookie) },
+              body: JSON.stringify({ currentPassword: `wrong-after-reset-${i}`, newPassword: 'NewAdminPass2' }),
+            });
+            assert.equal(freshFailureRes.status, 400, 'Failure counter should reset after a successful password change');
+          }
         } finally {
           CoreDBMS.LoginRateLimiter.clearAll();
         }
