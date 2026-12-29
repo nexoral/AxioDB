@@ -12,7 +12,7 @@ export interface ChangelogEntry {
  */
 export const changelog: ChangelogEntry[] = [
   {
-    version: "30.68.12",
+    version: "30.68.13",
     date: "2026-12-29",
     title: "HTTP and TCP database import upload limits (200 MB), transferId isolation, and concurrency hardening",
     changes: [
