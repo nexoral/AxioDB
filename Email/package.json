@@ -1,9 +1,10 @@
 {
   "name": "email-r2-agent",
-  "version": "30.63.2",
+  "version": "30.63.3",
   "description": "",
-  "main": "index.js",
+  "main": "index.ts",
   "scripts": {
+    "typecheck": "../node_modules/.bin/tsc -p tsconfig.json --noEmit",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "keywords": [],

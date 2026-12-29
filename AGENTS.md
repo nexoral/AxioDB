@@ -46,7 +46,7 @@ When working in a subsystem, read its scoped `AGENTS.md` for local rules and arc
 2. **Deletion beats addition**: Keep values in the form the platform already gives — no unnecessary conversions, wrappers, or boilerplate.
 3. **Research before edit — zero trial-and-error**: Trace call chains and contracts first; map scope (callers, tests, fixtures, config, exports) and what it could break. No speculative fixes or naive shortcuts that fail at scale.
 4. **Bug fix protocol**: Grep every caller of the touched function first, fix the root cause once in shared code — never patch each callsite separately.
-5. **Safeguards & Tests**: Code moved or merged keeps error handling. `npm run build` after every change — never ship TS errors. Update `Test/node/modules/` for any feature (all 14 suites must pass).
+5. **Safeguards & Tests**: Code moved or merged keeps error handling. `npm run build` after every change — never ship TS errors. Update `Test/modules/` for any feature (all 14 suites must pass).
 6. **No unnecessary comments**: Code must be self-explanatory. Mark deliberate shortcuts with `// ponytail: <ceiling> — <upgrade path>`.
 7. **Core → surfaces sync**: New core feature (`Services/Collection`, `Index`, `Transaction`, etc.) → ask user: expose via HTTP 27018 / CLI / MCP 27020 / Docker / GUI? If yes, implement consistently with same RBAC/tests.
 8. **Reply discipline**: End every implementation reply with 1–2 lines: what was skipped/not checked + any risk the user must know.
@@ -139,7 +139,7 @@ When user approves deploying sub-agents, their prompt must include:
 ## Done checklist
 
 - [ ] `npm run build` passes
-- [ ] `Test/node/modules/` updated, `npm run node-test` 14/14
+- [ ] `Test/modules/` updated, `npm run node-test` 14/14
 - [ ] `npm run lint` passes
 - [ ] Docs updated (README, Document, Dockerfile, JSDoc)
 - [ ] Changelog if major/breaking

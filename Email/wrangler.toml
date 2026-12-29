@@ -1,5 +1,5 @@
 name = "axiodb-email-agent"
-main = "index.js"
+main = "index.ts"
 compatibility_date = "2024-02-28"
 
 # Keep vars and secrets that already exist on the deployed Worker and are not

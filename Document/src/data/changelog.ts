@@ -12,6 +12,23 @@ export interface ChangelogEntry {
  */
 export const changelog: ChangelogEntry[] = [
   {
+    version: "30.63.3",
+    date: "2026-12-29",
+    title: "Unified TypeScript test suite, Test/ flattening, and benchmark/Email/Document TypeScript migration",
+    changes: [
+      "Complete Test Suite TypeScript Migration (36 → 18 Files): Converted all JavaScript test runners, helpers (TestRunner.ts, assertions.ts, fixtures.ts), and 14 integration test suites to strict TypeScript with zero explicit any types and zero remaining .js files under Test/, preserving 100% of existing test logic, assertions, timeouts, and cleanup",
+      "Unified Node.js & Bun Test Architecture: Eliminated the duplicate Test/bun/ directory (~10,000 lines / ~400 KB of duplicated code) by adding lightweight runtime detection (process.versions.bun) in Test/run.ts, crash-recovery.test.ts, and read.test.ts (preserving Bun NO_PROXY handling, runtime-matched child spawns, 100k docs / 5000ms limit on Node, and 10k docs / 2000ms limit on Bun) — Bun now also runs the PackageInfo.helper.js layout assertions in http-api.test.ts",
+      "Flattened Test/ Layout: Removed the redundant Test/node/ wrapper so all test code lives directly under Test/run.ts, Test/helpers/, and Test/modules/*.test.ts; updated all relative imports and split path.join(__dirname, ...) paths (including MCP_TOOLS_FILE in mcp-confirm.test.ts) while keeping security traversal fixture strings untouched",
+      "Strict Compile-Then-Run Build Pipeline: Added Test/tsconfig.json (strict: true, module: CommonJS, target: ES2022, rootDir: '.', outDir: '../.test-dist', noEmitOnError: true, types: ['node']) and ignored .test-dist/ in .gitignore so compiled tests run identically on every supported Node.js (>=22.0.0) and Bun version with zero new dependencies",
+      "DRY package.json Scripts & Read Batch Logging: Added build:test and updated node-test and bun-test to reuse build:test (npm run build:test && node ./.test-dist/run.js, bun run build:test && bun ./.test-dist/run.js), keeping CI workflows untouched; added per-batch insertion progress logs in Test/modules/read.test.ts",
+      "Benchmark TypeScript Migration: Converted benchmark/run.js to strict benchmark/run.ts (zero any), added benchmark/tsconfig.json emitting to gitignored .benchmark-dist/run.js, kept DEFAULT_BENCHMARK_DIR pointed at benchmark/Benchmark_TempData, and updated root package.json with build:benchmark, benchmark, and bun-benchmark scripts",
+      "Email Worker TypeScript Migration (12 Files): Converted Email/index.ts and all 11 Email/src/**/*.ts modules to strict TypeScript with zero any and zero new dependencies, added Email/tsconfig.json (noEmit: true), Email/src/types/env.d.ts for Cloudflare Worker bindings, and Email/package.json typecheck script; updated Email/wrangler.toml and Email/package.json main to index.ts and verified clean Wrangler 4.177.0 --dry-run bundle (163.57 KiB / 42.93 KiB gzip) with all bindings intact",
+      "Document Scripts & Middleware TypeScript Migration: Converted Document/scripts/inline-css.mjs, Document/scripts/audit-crawler-access.mjs, and Document/functions/_middleware.js to strict TypeScript (leaving tailwind.config.js and postcss.config.js as JS), updated postbuild to run tsx scripts/inline-css.ts, and verified full Document build (inlined stylesheet into 25/25 pages)",
+      "Repository Language Mix & Verification: Tracked TypeScript rose to 88.89% (2.60 MB) and JavaScript dropped to 2.99% (87 KB, behind Go at 4.59%) after the Test/ migration (and ~0.28% JS after benchmark/Email/Document); verified clean builds across core, Test/, benchmark/, Email/, and Document/, 14/14 Node suites passing, 14/14 Bun suites passing, and post-flatten mcp-confirm passing on both Node and Bun",
+      "Docs & Agent Guides Sync: Updated Test/AGENTS.md, AGENTS.md, source/AGENTS.md, Email/AGENTS.md, Document/AGENTS.md, CONTRIBUTING.md, Document/scripts/generate-markdown.ts, Document/src/App.tsx, and .github/copilot/settings.json to reference strict TypeScript paths and conventions",
+    ],
+  },
+  {
     version: "30.63.2",
     date: "2026-12-29",
     title: "Full TypeScript migration for Electron Control, strict typecheck gating, and Axios/filter hardening",

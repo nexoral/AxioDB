@@ -20,7 +20,7 @@ React 18 · Vite 6 · `vite-react-ssg` (SSG) · Tailwind CSS **v3** (`tailwind.c
 * **`scripts/`** — Build & AI artifact generation automation
   * `generate-seo-files.ts` — Prebuild: generates `llms.txt`, `llms-full.txt`, `openapi.json`, `feed.xml`, `sitemap.xml`
   * `generate-markdown.ts` — Postbuild: generates markdown twin pages
-  * `audit-crawler-access.mjs` — SEO and bot crawler accessibility validator
+  * `audit-crawler-access.ts` — SEO and bot crawler accessibility validator
 * **`public/`** — Static web and AI crawler artifacts
   * `llms.txt`, `llms-full.txt`, `openapi.json`, `feed.xml`, `sitemap.xml`, `robots.txt`, `.well-known/`
 * **`wrangler.toml`** — Cloudflare Pages deployment configuration (build output: `AxioDB_Docs`)

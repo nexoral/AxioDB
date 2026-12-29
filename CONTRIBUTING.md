@@ -155,12 +155,12 @@ AxioDB/
 │   ├── Memory/                # InMemoryCache
 │   └── config/Keys/           # General, Permissions
 ├── lib/                       # Compiled JS (tsc, gitignored)
-├── Test/node/modules/         # 14 suites (isolated child processes, singleton)
+├── Test/modules/              # 14 suites (isolated child processes, singleton)
 ├── Document/                  # React docs site 5173 (single source serverApi.ts → openapi.json)
 ├── Docker/                    # Dockerfile 27018/27019/27020 + runner.js
 ├── electron/                  # Electron Desktop GUI
 ├── cli/                       # Go CLI 12 platforms
-└── package.json               # 30.63.2
+└── package.json               # 30.63.3
 ```
 
 ## Coding Standards
