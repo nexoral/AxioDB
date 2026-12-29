@@ -5,10 +5,11 @@ import * as fs from 'fs';
 
 import TestRunner = require('../helpers/TestRunner');
 import { assert } from '../helpers/assertions';
-import { AxioDB } from '../../axiodb.js';
+import { AxioDB, CoreDBMS } from '../../axiodb.js';
 import type { AxioDB as LibAxioDB } from '../../lib/Services/Indexation.operation';
 import { buildMcpTools, type RegisteredTool } from '../../lib/Helper/mcp/McpTools.helper.js';
 import AuthSeeder from '../../lib/Services/Auth/AuthSeeder.service';
+import SessionStore from '../../lib/Services/Auth/SessionStore.service';
 
 interface McpResponsePayload {
   statusCode: number;
@@ -655,6 +656,25 @@ class McpFunctionalTests extends TestRunner {
         const changeJson = (await changeRes.json()) as JsonRpcResponse;
         const changePayload = JSON.parse(changeJson.result.content[0].text) as McpResponsePayload;
         assert.equal(changePayload.statusCode, 200);
+        const oldSessionId = loginPayload.data.sessionId;
+        assert.ok(changePayload.data?.sessionId, 'Expected a new sessionId after password change');
+        assert.ok(changePayload.data?.sessionId !== oldSessionId, 'Expected sessionId to be rotated');
+
+        const oldSessionRes = await fetch('http://localhost:27020/mcp', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            jsonrpc: '2.0',
+            id: 61,
+            method: 'tools/call',
+            params: { name: 'axiodb_list_databases', arguments: { sessionId: oldSessionId } },
+          }),
+        });
+        const oldSessionJson = (await oldSessionRes.json()) as JsonRpcResponse;
+        const oldSessionPayload = JSON.parse(oldSessionJson.result.content[0].text) as McpResponsePayload;
+        assert.equal(oldSessionPayload.statusCode, 401, 'Old session should be revoked after password change');
+
+        loginPayload.data.sessionId = changePayload.data?.sessionId;
       }
 
       // 7. Call with active authenticated session succeeds
@@ -1106,6 +1126,137 @@ class McpFunctionalTests extends TestRunner {
         body: JSON.stringify({ jsonrpc: '2.0', id: 1000, method: 'ping' }),
       });
       assert.equal(normalRes.status, 200);
+    });
+
+    await this.test('axiodb_change_own_password enforces length, types, rate limit, concurrency cap, reset, and session revocation', async () => {
+      const callMcp = async (name: string, args: Record<string, unknown>, id = 2000): Promise<McpResponsePayload> => {
+        const res = await fetch('http://localhost:27020/mcp', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            jsonrpc: '2.0',
+            id,
+            method: 'tools/call',
+            params: { name, arguments: args },
+          }),
+        });
+        const json = (await res.json()) as JsonRpcResponse;
+        return JSON.parse(json.result.content[0].text) as McpResponsePayload;
+      };
+
+      let activePassword = 'newAdminPassword123!';
+      let login1 = await callMcp('axiodb_login', { username: 'admin', password: activePassword }, 2001);
+      if (login1.statusCode === 401) {
+        activePassword = 'admin';
+        login1 = await callMcp('axiodb_login', { username: 'admin', password: activePassword }, 2001);
+      }
+      assert.equal(login1.statusCode, 200);
+      const login2 = await callMcp('axiodb_login', { username: 'admin', password: activePassword }, 2002);
+      assert.equal(login2.statusCode, 200);
+      let activeSession = login1.data?.sessionId;
+      const otherSession = login2.data?.sessionId;
+
+      try {
+        // 1. Short password rejected
+        const shortRes = await callMcp('axiodb_change_own_password', {
+          sessionId: activeSession,
+          oldPassword: activePassword,
+          newPassword: '1',
+        }, 2003);
+        assert.equal(shortRes.statusCode, 400);
+
+        // 2. Non-string oldPassword / newPassword rejected
+        const nonStrOld = await callMcp('axiodb_change_own_password', {
+          sessionId: activeSession,
+          oldPassword: 12345,
+          newPassword: 'ValidNewPassword1!',
+        }, 2004);
+        assert.equal(nonStrOld.statusCode, 400);
+
+        const nonStrNew = await callMcp('axiodb_change_own_password', {
+          sessionId: activeSession,
+          oldPassword: activePassword,
+          newPassword: null,
+        }, 2005);
+        assert.equal(nonStrNew.statusCode, 400);
+
+        // 3. Concurrent burst of 10 wrong attempts checks at most 5 and rejects 5 with 429
+        const burstResults = await Promise.all(
+          Array.from({ length: 10 }, (_, i) =>
+            callMcp('axiodb_change_own_password', {
+              sessionId: activeSession,
+              oldPassword: `wrong-burst-${i}`,
+              newPassword: 'ValidNewPassword1!',
+            }, 2100 + i),
+          ),
+        );
+        assert.equal(burstResults.filter((r) => r.statusCode === 400).length, 5);
+        assert.equal(burstResults.filter((r) => r.statusCode === 429).length, 5);
+
+        // 4. Cooldown blocks even the correct oldPassword
+        const blockedCorrect = await callMcp('axiodb_change_own_password', {
+          sessionId: activeSession,
+          oldPassword: activePassword,
+          newPassword: 'ValidNewPassword1!',
+        }, 2120);
+        assert.equal(blockedCorrect.statusCode, 429);
+
+        CoreDBMS.LoginRateLimiter.clearAll();
+
+        // 5. 4 failures -> success revokes other session, returns fresh session, and resets counter
+        for (let i = 0; i < 4; i++) {
+          const failRes = await callMcp('axiodb_change_own_password', {
+            sessionId: activeSession,
+            oldPassword: `wrong-reset-${i}`,
+            newPassword: 'ValidNewPassword1!',
+          }, 2130 + i);
+          assert.equal(failRes.statusCode, 400);
+        }
+
+        const okRes = await callMcp('axiodb_change_own_password', {
+          sessionId: activeSession,
+          oldPassword: activePassword,
+          newPassword: 'newAdminPassword123!',
+        }, 2140);
+        assert.equal(okRes.statusCode, 200);
+        assert.ok(okRes.data?.sessionId);
+        assert.ok(okRes.data?.sessionId !== activeSession);
+        activeSession = okRes.data?.sessionId;
+
+        const revokedOther = await callMcp('axiodb_list_databases', { sessionId: otherSession }, 2141);
+        assert.equal(revokedOther.statusCode, 401);
+
+        const freshOk = await callMcp('axiodb_list_databases', { sessionId: activeSession }, 2142);
+        assert.equal(freshOk.statusCode, 200);
+
+        // Two fresh wrong attempts both return 400 (proves recordSuccess reset the counter)
+        for (let i = 0; i < 2; i++) {
+          const afterReset = await callMcp('axiodb_change_own_password', {
+            sessionId: activeSession,
+            oldPassword: `wrong-after-${i}`,
+            newPassword: 'ValidNewPassword2!',
+          }, 2150 + i);
+          assert.equal(afterReset.statusCode, 400);
+        }
+      } finally {
+        CoreDBMS.LoginRateLimiter.clearAll();
+      }
+    });
+
+    await this.test('axiodb_change_own_password returns 401 and revokes other sessions if initiating session is revoked during password change', async () => {
+      const raceSession = SessionStore.createSession('admin', 'Super Admin', false);
+      const otherSession = SessionStore.createSession('admin', 'Super Admin', false);
+      const changePromise = this.call('axiodb_change_own_password', {
+        sessionId: raceSession.sid,
+        oldPassword: 'newAdminPassword123!',
+        newPassword: 'newAdminPassword123!',
+      });
+      // Revoke only the initiating session while changeOwnPassword is awaiting password verification/hashing
+      SessionStore.revokeSession(raceSession.sid);
+      const res = await changePromise;
+      assert.equal(res.statusCode, 401);
+      assert.equal(res.data?.sessionId, undefined);
+      assert.equal(SessionStore.getSession(otherSession.sid), null, 'Other sessions must still be revoked');
     });
   }
 }

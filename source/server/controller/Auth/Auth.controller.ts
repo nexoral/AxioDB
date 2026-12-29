@@ -7,13 +7,11 @@ import CookieCodec from "../../../Services/Auth/CookieCodec.helper";
 import PermissionChecker from "../../../Services/Auth/PermissionChecker.helper";
 import AuthEvents from "../../../Services/Auth/AuthEvents.service";
 import LoginRateLimiter from "../../../Services/Auth/LoginRateLimiter.service";
-import { SESSION_COOKIE_NAME, SESSION_TTL_MS } from "../../../config/Keys/Permissions";
+import { MIN_PASSWORD_LENGTH, SESSION_COOKIE_NAME, SESSION_TTL_MS } from "../../../config/Keys/Permissions";
 import {
   ChangePasswordRequestBody,
   LoginRequestBody,
 } from "../../../config/Interfaces/Auth/auth.interface";
-
-const MIN_PASSWORD_LENGTH = 8;
 
 export default class AuthController {
   private readonly authService: AuthService;
