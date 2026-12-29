@@ -1080,7 +1080,61 @@ class AuthTests extends TestRunner {
           oversizedChunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
         }
         assert.equal(oversized!.file.truncated, true);
-        assert.ok(Buffer.concat(oversizedChunks).length <= 1024);
+        assert.equal(Buffer.concat(oversizedChunks).length, 1024);
+
+        const exactCap = await MultipartHelper.parseFile(
+          Readable.from([
+            Buffer.from(`Content-Disposition: form-data; name="file"; filename="exact.tar.gz"\r\nContent-Type: application/gzip\r\n\r\n`),
+            Buffer.alloc(512, 'E'),
+            Buffer.alloc(512, 'E'),
+            Buffer.from(`\r\n--${boundary}--\r\n`),
+          ]),
+          boundary,
+          1024,
+        );
+        assert.exists(exactCap);
+        const exactChunks: Buffer[] = [];
+        for await (const chunk of exactCap!.file) {
+          exactChunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+        }
+        assert.ok(!exactCap!.file.truncated);
+        assert.equal(Buffer.concat(exactChunks).length, 1024);
+
+        const splitOversized = await MultipartHelper.parseFile(
+          Readable.from([
+            Buffer.from(`Content-Disposition: form-data; name="file"; filename="split.tar.gz"\r\nContent-Type: application/gzip\r\n\r\n`),
+            Buffer.alloc(400, 'S'),
+            Buffer.alloc(400, 'S'),
+            Buffer.alloc(400, 'S'),
+            Buffer.from(`\r\n--${boundary}--\r\n`),
+          ]),
+          boundary,
+          1024,
+        );
+        assert.exists(splitOversized);
+        const splitChunks: Buffer[] = [];
+        for await (const chunk of splitOversized!.file) {
+          splitChunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+        }
+        assert.equal(splitOversized!.file.truncated, true);
+        assert.equal(Buffer.concat(splitChunks).length, 1024);
+
+        const tailOverflow = await MultipartHelper.parseFile(
+          Readable.from([
+            Buffer.from(`Content-Disposition: form-data; name="file"; filename="tail.tar.gz"\r\nContent-Type: application/gzip\r\n\r\n`),
+            Buffer.alloc(90, 'T'),
+            Buffer.alloc(20, 'T'),
+          ]),
+          boundary,
+          100,
+        );
+        assert.exists(tailOverflow);
+        const tailChunks: Buffer[] = [];
+        for await (const chunk of tailOverflow!.file) {
+          tailChunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+        }
+        assert.equal(tailOverflow!.file.truncated, true);
+        assert.equal(Buffer.concat(tailChunks).length, 100);
 
         const withinLimit = await MultipartHelper.parseFile(makeStream(512), boundary, 1024);
         assert.exists(withinLimit);
