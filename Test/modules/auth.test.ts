@@ -70,7 +70,12 @@ interface ZipUnzipModule {
 }
 
 interface MultipartHelperStatic {
-  parseFile(req: Readable, boundary: string): Promise<unknown>;
+  MAX_FILE_SIZE: number;
+  parseFile(
+    req: Readable,
+    boundary: string,
+    maxFileSize?: number,
+  ): Promise<{ filename: string; file: Readable & { truncated?: boolean } } | null>;
 }
 
 interface JsonBody {
@@ -1052,6 +1057,139 @@ class AuthTests extends TestRunner {
           assert.ok(message.includes('Multipart headers exceed maximum allowed size'), `Expected message to include "Multipart headers exceed maximum allowed size", got "${message}"`);
         }
         assert.ok(rejected, 'Expected parseFile to reject oversized header buffer');
+      });
+
+      await this.test('MultipartHelper.MAX_FILE_SIZE is 200 MB and parseFile truncates oversized uploads', async () => {
+        const MultipartHelper = (require('../../lib/Helper/http/Multipart.helper.js') as { default: MultipartHelperStatic }).default;
+        assert.equal(MultipartHelper.MAX_FILE_SIZE, 200 * 1024 * 1024);
+
+        const boundary = 'size-limit-boundary';
+        const makeStream = (payloadSize: number): Readable => {
+          const body = Buffer.concat([
+            Buffer.from(`Content-Disposition: form-data; name="file"; filename="test.tar.gz"\r\nContent-Type: application/gzip\r\n\r\n`),
+            Buffer.alloc(payloadSize, 'A'),
+            Buffer.from(`\r\n--${boundary}--\r\n`),
+          ]);
+          return Readable.from([body]);
+        };
+
+        const oversized = await MultipartHelper.parseFile(makeStream(2048), boundary, 1024);
+        assert.exists(oversized);
+        const oversizedChunks: Buffer[] = [];
+        for await (const chunk of oversized!.file) {
+          oversizedChunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+        }
+        assert.equal(oversized!.file.truncated, true);
+        assert.equal(Buffer.concat(oversizedChunks).length, 1024);
+
+        const exactCap = await MultipartHelper.parseFile(
+          Readable.from([
+            Buffer.from(`Content-Disposition: form-data; name="file"; filename="exact.tar.gz"\r\nContent-Type: application/gzip\r\n\r\n`),
+            Buffer.alloc(512, 'E'),
+            Buffer.alloc(512, 'E'),
+            Buffer.from(`\r\n--${boundary}--\r\n`),
+          ]),
+          boundary,
+          1024,
+        );
+        assert.exists(exactCap);
+        const exactChunks: Buffer[] = [];
+        for await (const chunk of exactCap!.file) {
+          exactChunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+        }
+        assert.ok(!exactCap!.file.truncated);
+        assert.equal(Buffer.concat(exactChunks).length, 1024);
+
+        const splitOversized = await MultipartHelper.parseFile(
+          Readable.from([
+            Buffer.from(`Content-Disposition: form-data; name="file"; filename="split.tar.gz"\r\nContent-Type: application/gzip\r\n\r\n`),
+            Buffer.alloc(400, 'S'),
+            Buffer.alloc(400, 'S'),
+            Buffer.alloc(400, 'S'),
+            Buffer.from(`\r\n--${boundary}--\r\n`),
+          ]),
+          boundary,
+          1024,
+        );
+        assert.exists(splitOversized);
+        const splitChunks: Buffer[] = [];
+        for await (const chunk of splitOversized!.file) {
+          splitChunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+        }
+        assert.equal(splitOversized!.file.truncated, true);
+        assert.equal(Buffer.concat(splitChunks).length, 1024);
+
+        const tailOverflow = await MultipartHelper.parseFile(
+          Readable.from([
+            Buffer.from(`Content-Disposition: form-data; name="file"; filename="tail.tar.gz"\r\nContent-Type: application/gzip\r\n\r\n`),
+            Buffer.alloc(90, 'T'),
+            Buffer.alloc(20, 'T'),
+          ]),
+          boundary,
+          100,
+        );
+        assert.exists(tailOverflow);
+        const tailChunks: Buffer[] = [];
+        for await (const chunk of tailOverflow!.file) {
+          tailChunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+        }
+        assert.equal(tailOverflow!.file.truncated, true);
+        assert.equal(Buffer.concat(tailChunks).length, 100);
+
+        const withinLimit = await MultipartHelper.parseFile(makeStream(512), boundary, 1024);
+        assert.exists(withinLimit);
+        const normalChunks: Buffer[] = [];
+        for await (const chunk of withinLimit!.file) {
+          normalChunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+        }
+        assert.ok(!withinLimit!.file.truncated);
+        assert.equal(Buffer.concat(normalChunks).length, 512);
+      });
+
+      await this.test('DatabaseController.importDatabase returns 413 and cleans up temp dir on truncated upload', async () => {
+        const MultipartHelper = (require('../../lib/Helper/http/Multipart.helper.js') as { default: MultipartHelperStatic }).default;
+        const DatabaseController = (require('../../lib/server/controller/Database/Databse.controller.js') as {
+          default: new () => { importDatabase(req: unknown, reply: unknown): Promise<unknown> };
+        }).default;
+
+        const beforeDirs = new Set(
+          fs.readdirSync(os.tmpdir()).filter((entry) => entry.startsWith('axiodb-import-')),
+        );
+        const boundary = 'controller-limit-boundary';
+        const body = Buffer.concat([
+          Buffer.from(`Content-Disposition: form-data; name="file"; filename="oversize.tar.gz"\r\nContent-Type: application/gzip\r\n\r\n`),
+          Buffer.alloc(2048, 'B'),
+          Buffer.from(`\r\n--${boundary}--\r\n`),
+        ]);
+
+        let statusSent = 0;
+        const sentPayloads: Array<{ success?: boolean; message?: string }> = [];
+        const reply = {
+          status(code: number) {
+            statusSent = code;
+            return this;
+          },
+          send(payload: { success?: boolean; message?: string }) {
+            sentPayloads.push(payload);
+            return payload;
+          },
+        };
+        const controller = new DatabaseController();
+        await controller.importDatabase(
+          {
+            authUser: { username: 'admin', role: 'Super Admin' },
+            file: () => MultipartHelper.parseFile(Readable.from([body]), boundary, 1024),
+          },
+          reply,
+        );
+
+        assert.equal(statusSent, 413);
+        assert.equal(sentPayloads[0]?.success, false);
+        assert.equal(sentPayloads[0]?.message, 'Upload was truncated before it finished.');
+
+        const afterDirs = fs.readdirSync(os.tmpdir()).filter((entry) => entry.startsWith('axiodb-import-'));
+        const leakedDirs = afterDirs.filter((entry) => !beforeDirs.has(entry));
+        assert.equal(leakedDirs.length, 0, `Expected no leaked temp dirs, found: ${leakedDirs.join(', ')}`);
       });
     });
 

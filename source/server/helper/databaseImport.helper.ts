@@ -7,6 +7,9 @@ import { General } from "../../config/Keys/Keys";
  * directory, and serialising concurrent imports of the same database.
  */
 
+/** Maximum allowed size (200 MB) for an uploaded database archive. */
+export const MAX_IMPORT_FILE_SIZE = 200 * 1024 * 1024;
+
 /** Thrown when an upload is not a genuine AxioDB export. Callers answer 400. */
 export class InvalidExportError extends Error {
   constructor(message: string) {

@@ -175,8 +175,10 @@ export class CommandHandler {
         case CommandType.EXPORT_DATABASE:
           return await this.dbHandler.handleExportDatabase(id, params, context.connectionId);
 
-        case CommandType.IMPORT_DATABASE:
-          return await this.dbHandler.handleImportDatabase(id, params, context.connectionId);
+        case CommandType.IMPORT_DATABASE: {
+          const authUser = this.connectionManager.getAuthUser(context.connectionId);
+          return await this.dbHandler.handleImportDatabase(id, params, context.connectionId, authUser?.username);
+        }
 
         // Collection commands
         case CommandType.CREATE_COLLECTION:

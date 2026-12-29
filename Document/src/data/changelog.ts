@@ -12,6 +12,15 @@ export interface ChangelogEntry {
  */
 export const changelog: ChangelogEntry[] = [
   {
+    version: "30.66.9",
+    date: "2026-12-29",
+    title: "HTTP and TCP database import upload limits (200 MB), transferId isolation, and concurrency hardening",
+    changes: [
+      "HTTP Multipart 200 MB Upload Limit (#533, PR #548): Added shared MAX_IMPORT_FILE_SIZE (200 MB) and bytesWritten tracking to MultipartHelper.parseFile (source/Helper/http/Multipart.helper.ts) so oversized uploads stop writing immediately, set fileStream.truncated = true, and trigger 413 Payload Too Large with automatic temp-directory cleanup in DatabaseController.importDatabase; added single-chunk, exact-cap, split-chunk, tail-overflow, and 413 cleanup tests in Test/modules/auth.test.ts",
+      "TCP IMPORT_DATABASE Hardening (#531, PR #549): Exported shared MAX_IMPORT_FILE_SIZE (200 MB) from databaseImport.helper.ts and hardened DBHandler.handleImportDatabase (source/tcp/handler/handlers/DB.handler.ts) + CommandHandler.ts — scoped staging keys to ${connectionId}:${transferId}:import, validated raw chunkIndex/totalChunks integer types and sequential order, serialized concurrent chunks per transfer via withImportLock, enforced the 200 MB size cap (413 Payload Too Large) with temp cleanup, and added claimImport/releaseImport locking (409 Conflict); added isolation, out-of-order, wrong-type, concurrent duplicate, 413, and 409 tests in Test/modules/tcp-auth.test.ts",
+    ],
+  },
+  {
     version: "30.65.7",
     date: "2026-12-29",
     title: "Docker runtime CVE patch, RBAC custom-role privilege-escalation fix, and Worker RegexGuard sync",
