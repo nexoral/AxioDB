@@ -5,7 +5,8 @@ import SessionStore from "../../Services/Auth/SessionStore.service";
 import { SessionRecord } from "../../config/Interfaces/Auth/auth.interface";
 import PermissionChecker from "../../Services/Auth/PermissionChecker.helper";
 import LoginRateLimiter from "../../Services/Auth/LoginRateLimiter.service";
-import { PERMISSIONS, isReservedDatabaseName } from "../../config/Keys/Permissions";
+import AuthEvents from "../../Services/Auth/AuthEvents.service";
+import { MIN_PASSWORD_LENGTH, PERMISSIONS, isReservedDatabaseName } from "../../config/Keys/Permissions";
 import DatabaseController from "../../server/controller/Database/Databse.controller";
 import CollectionController from "../../server/controller/Collections/Collection.controller";
 import CRUDController from "../../server/controller/Operation/CRUD.controller";
@@ -275,19 +276,68 @@ export function buildMcpTools(
     },
     "auth:change-password",
     async (args, session) => {
-      const res = await authService.changeOwnPassword(
-        session!.username,
-        String(args.oldPassword),
-        String(args.newPassword),
-      );
-      if (res.success) {
-        session!.mustChangePassword = false;
-        SessionStore.updateSessionMustChangePassword(session!.sid, false);
+      if (typeof args.oldPassword !== "string" || args.oldPassword.length === 0) {
+        return { statusCode: 400, success: false, message: "Current password is required" };
       }
+      if (typeof args.newPassword !== "string" || args.newPassword.length < MIN_PASSWORD_LENGTH) {
+        return {
+          statusCode: 400,
+          success: false,
+          message: `New password must be at least ${MIN_PASSWORD_LENGTH} characters`,
+        };
+      }
+
+      const clientIp = typeof args._clientIp === "string" ? args._clientIp : "127.0.0.1";
+      const cooldown = LoginRateLimiter.getCooldownRemaining(clientIp, session!.username);
+      if (cooldown > 0) {
+        return {
+          statusCode: 429,
+          success: false,
+          message: `Too many failed attempts. Try again in ${Math.ceil(cooldown / 1000)}s.`,
+        };
+      }
+
+      if (!LoginRateLimiter.tryAcquireAttempt(clientIp, session!.username)) {
+        return {
+          statusCode: 429,
+          success: false,
+          message: "Too many failed attempts. Please try again later.",
+        };
+      }
+
+      let res: { success: boolean; message: string; invalidCurrentPassword?: boolean };
+      try {
+        res = await authService.changeOwnPassword(
+          session!.username,
+          args.oldPassword,
+          args.newPassword,
+        );
+      } finally {
+        LoginRateLimiter.releaseAttempt(clientIp, session!.username);
+      }
+
+      if (!res.success) {
+        if (res.invalidCurrentPassword) {
+          LoginRateLimiter.recordFailure(clientIp, session!.username);
+        }
+        return { statusCode: 400, success: false, message: res.message };
+      }
+
+      LoginRateLimiter.recordSuccess(clientIp, session!.username);
+      SessionStore.revokeSessionsForUser(session!.username);
+      AuthEvents.emit("user-revoked", session!.username);
+      const newSession = SessionStore.createSession(session!.username, session!.role, false);
+
       return {
-        statusCode: res.success ? 200 : 400,
-        success: res.success,
+        statusCode: 200,
+        success: true,
         message: res.message,
+        data: {
+          sessionId: newSession.sid,
+          username: newSession.username,
+          role: newSession.role,
+          mustChangePassword: false,
+        },
       };
     },
   );

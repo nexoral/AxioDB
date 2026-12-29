@@ -137,6 +137,7 @@ export const CONFIG_PERMISSIONS_COLLECTION = "permissions";
 
 export const DEFAULT_ADMIN_USERNAME = "admin";
 export const DEFAULT_ADMIN_PASSWORD = "admin";
+export const MIN_PASSWORD_LENGTH = 8;
 
 export const SESSION_COOKIE_NAME = "axiodb_session";
 export const SESSION_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
