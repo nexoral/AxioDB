@@ -29,7 +29,7 @@ export const changelog: ChangelogEntry[] = [
     ],
   },
   {
-    version: "30.63.3",
+    version: "30.63.2",
     date: "2026-12-29",
     title: "Full TypeScript migration for Electron Control, strict typecheck gating, and Axios/filter hardening",
     changes: [
