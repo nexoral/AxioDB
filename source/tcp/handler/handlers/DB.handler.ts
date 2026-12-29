@@ -48,6 +48,7 @@ export default class DBHandler {
   private activeExports = new Map<string, ActiveExportEntry>();
   private activeImports = new Map<string, ActiveImportEntry>();
   private importLocks = new Map<string, Promise<void>>();
+  private closedConnections = new Set<string>();
   private cleanupInterval: NodeJS.Timeout | null = null;
   private readonly transferTimeoutMs: number = 60000;
 
@@ -486,6 +487,7 @@ export default class DBHandler {
 
   private async executeLockedImport(
     requestId: string,
+    connectionId: string,
     importKey: string,
     chunkIndex: number,
     totalChunks: number,
@@ -493,6 +495,9 @@ export default class DBHandler {
     maxImportSize: number,
     actorUsername?: string,
   ): Promise<TCPResponse> {
+    if (this.closedConnections.has(connectionId)) {
+      return this.tcpError(requestId, StatusCode.BAD_REQUEST, 'Connection closed', 'Connection closed');
+    }
     try {
       const staged = await this.stageImportChunk(
         requestId,
@@ -552,11 +557,16 @@ export default class DBHandler {
     }
 
     return this.withImportLock(importKey, () =>
-      this.executeLockedImport(requestId, importKey, rawChunkIndex, rawTotalChunks, chunkBase64, maxImportSize, actorUsername),
+      this.executeLockedImport(requestId, connectionId, importKey, rawChunkIndex, rawTotalChunks, chunkBase64, maxImportSize, actorUsername),
     );
   }
 
   cleanupConnection(connectionId: string): void {
+    this.closedConnections.add(connectionId);
+    if (this.closedConnections.size > 10000) {
+      const oldest = this.closedConnections.values().next().value;
+      if (oldest) this.closedConnections.delete(oldest);
+    }
     for (const [key, entry] of this.activeExports) {
       if (key.startsWith(`${connectionId}:`)) {
         this.activeExports.delete(key);

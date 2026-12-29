@@ -958,93 +958,97 @@ class TcpAuthTests extends TestRunner {
           fs.readdirSync(os.tmpdir()).filter((entry) => entry.startsWith('axiodb-tcp-import-')),
         );
         const chunk600 = Buffer.alloc(600, 'X').toString('base64');
-        const c0 = await dbHandler.handleImportDatabase(
-          'req-1',
-          { chunkIndex: 0, totalChunks: 2, data: chunk600, transferId: 'oversize-tcp' },
-          'conn-limit-test',
-          'tcpsuperadmin',
-          1024,
-        );
-        assert.equal(c0.statusCode, 200);
-
-        const c1 = await dbHandler.handleImportDatabase(
-          'req-2',
-          { chunkIndex: 1, totalChunks: 2, data: chunk600, transferId: 'oversize-tcp' },
-          'conn-limit-test',
-          'tcpsuperadmin',
-          1024,
-        );
-        assert.equal(c1.statusCode, 413);
-
-        const afterDirs = fs.readdirSync(os.tmpdir()).filter((entry) => entry.startsWith('axiodb-tcp-import-'));
-        const leakedDirs = afterDirs.filter((entry) => !beforeDirs.has(entry));
-        assert.equal(leakedDirs.length, 0, `Expected no leaked TCP temp dirs, found: ${leakedDirs.join(', ')}`);
-
-        claimImport('TcpConflictDB', 'other-user');
         try {
-          const conflictRes = await dbHandler.handleImportDatabase(
-            'req-3',
-            { chunkIndex: 0, totalChunks: 1, data: exportBase64, transferId: 'conflict-tcp' },
-            'conn-conflict-test',
+          const c0 = await dbHandler.handleImportDatabase(
+            'req-1',
+            { chunkIndex: 0, totalChunks: 2, data: chunk600, transferId: 'oversize-tcp' },
+            'conn-limit-test',
+            'tcpsuperadmin',
+            1024,
+          );
+          assert.equal(c0.statusCode, 200);
+
+          const c1 = await dbHandler.handleImportDatabase(
+            'req-2',
+            { chunkIndex: 1, totalChunks: 2, data: chunk600, transferId: 'oversize-tcp' },
+            'conn-limit-test',
+            'tcpsuperadmin',
+            1024,
+          );
+          assert.equal(c1.statusCode, 413);
+
+          const afterDirs = fs.readdirSync(os.tmpdir()).filter((entry) => entry.startsWith('axiodb-tcp-import-'));
+          const leakedDirs = afterDirs.filter((entry) => !beforeDirs.has(entry));
+          assert.equal(leakedDirs.length, 0, `Expected no leaked TCP temp dirs, found: ${leakedDirs.join(', ')}`);
+
+          claimImport('TcpConflictDB', 'other-user');
+          try {
+            const conflictRes = await dbHandler.handleImportDatabase(
+              'req-3',
+              { chunkIndex: 0, totalChunks: 1, data: exportBase64, transferId: 'conflict-tcp' },
+              'conn-conflict-test',
+              'tcpsuperadmin',
+            );
+            assert.equal(conflictRes.statusCode, 409);
+          } finally {
+            releaseImport('TcpConflictDB');
+          }
+
+          const startTypeTest = await dbHandler.handleImportDatabase(
+            'req-type-0',
+            { chunkIndex: 0, totalChunks: 2, data: chunk600, transferId: 'type-test' },
+            'conn-type-test',
             'tcpsuperadmin',
           );
-          assert.equal(conflictRes.statusCode, 409);
+          assert.equal(startTypeTest.statusCode, 200);
+
+          const wrongTypeRes = await dbHandler.handleImportDatabase(
+            'req-type-bad',
+            { chunkIndex: '1' as unknown as number, totalChunks: 2, data: chunk600, transferId: 'type-test' },
+            'conn-type-test',
+            'tcpsuperadmin',
+          );
+          assert.equal(wrongTypeRes.statusCode, 400);
+
+          const wrongTotalRes = await dbHandler.handleImportDatabase(
+            'req-total-bad',
+            { chunkIndex: 1, totalChunks: '2' as unknown as number, data: chunk600, transferId: 'type-test' },
+            'conn-type-test',
+            'tcpsuperadmin',
+          );
+          assert.equal(wrongTotalRes.statusCode, 400);
+
+          const dupStart = await dbHandler.handleImportDatabase(
+            'req-dup-0',
+            { chunkIndex: 0, totalChunks: 3, data: chunk600, transferId: 'dup-test' },
+            'conn-dup-test',
+            'tcpsuperadmin',
+          );
+          assert.equal(dupStart.statusCode, 200);
+
+          const [dupA, dupB] = await Promise.all([
+            dbHandler.handleImportDatabase(
+              'req-dup-1a',
+              { chunkIndex: 1, totalChunks: 3, data: chunk600, transferId: 'dup-test' },
+              'conn-dup-test',
+              'tcpsuperadmin',
+            ),
+            dbHandler.handleImportDatabase(
+              'req-dup-1b',
+              { chunkIndex: 1, totalChunks: 3, data: chunk600, transferId: 'dup-test' },
+              'conn-dup-test',
+              'tcpsuperadmin',
+            ),
+          ]);
+          const dupStatuses = [dupA.statusCode, dupB.statusCode].sort();
+          assert.equal(dupStatuses[0], 200);
+          assert.equal(dupStatuses[1], 400);
         } finally {
-          releaseImport('TcpConflictDB');
+          dbHandler.cleanupConnection('conn-limit-test');
+          dbHandler.cleanupConnection('conn-conflict-test');
+          dbHandler.cleanupConnection('conn-type-test');
+          dbHandler.cleanupConnection('conn-dup-test');
         }
-
-        const startTypeTest = await dbHandler.handleImportDatabase(
-          'req-type-0',
-          { chunkIndex: 0, totalChunks: 2, data: chunk600, transferId: 'type-test' },
-          'conn-type-test',
-          'tcpsuperadmin',
-        );
-        assert.equal(startTypeTest.statusCode, 200);
-
-        const wrongTypeRes = await dbHandler.handleImportDatabase(
-          'req-type-bad',
-          { chunkIndex: '1' as unknown as number, totalChunks: 2, data: chunk600, transferId: 'type-test' },
-          'conn-type-test',
-          'tcpsuperadmin',
-        );
-        assert.equal(wrongTypeRes.statusCode, 400);
-
-        const wrongTotalRes = await dbHandler.handleImportDatabase(
-          'req-total-bad',
-          { chunkIndex: 1, totalChunks: '2' as unknown as number, data: chunk600, transferId: 'type-test' },
-          'conn-type-test',
-          'tcpsuperadmin',
-        );
-        assert.equal(wrongTotalRes.statusCode, 400);
-
-        const dupStart = await dbHandler.handleImportDatabase(
-          'req-dup-0',
-          { chunkIndex: 0, totalChunks: 3, data: chunk600, transferId: 'dup-test' },
-          'conn-dup-test',
-          'tcpsuperadmin',
-        );
-        assert.equal(dupStart.statusCode, 200);
-
-        const [dupA, dupB] = await Promise.all([
-          dbHandler.handleImportDatabase(
-            'req-dup-1a',
-            { chunkIndex: 1, totalChunks: 3, data: chunk600, transferId: 'dup-test' },
-            'conn-dup-test',
-            'tcpsuperadmin',
-          ),
-          dbHandler.handleImportDatabase(
-            'req-dup-1b',
-            { chunkIndex: 1, totalChunks: 3, data: chunk600, transferId: 'dup-test' },
-            'conn-dup-test',
-            'tcpsuperadmin',
-          ),
-        ]);
-        const dupStatuses = [dupA.statusCode, dupB.statusCode].sort();
-        assert.equal(dupStatuses[0], 200);
-        assert.equal(dupStatuses[1], 400);
-
-        dbHandler.cleanupConnection('conn-type-test');
-        dbHandler.cleanupConnection('conn-dup-test');
       });
     });
   }
