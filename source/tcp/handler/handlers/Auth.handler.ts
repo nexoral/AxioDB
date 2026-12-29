@@ -252,7 +252,7 @@ export default class AuthHandler {
   /**
    * Handle CREATE_ROLE command
    */
-  async handleCreateRole(requestId: string, params: Params): Promise<TCPResponse> {
+  async handleCreateRole(requestId: string, params: Params, actorUsername?: string): Promise<TCPResponse> {
     const { roleName, permissions } = params as { roleName: string; permissions: string[] };
     if (!roleName || typeof roleName !== 'string' || roleName.trim() === '') {
       return { id: requestId, statusCode: StatusCode.BAD_REQUEST, message: 'Role name is required', error: 'Role name is required' };
@@ -260,7 +260,7 @@ export default class AuthHandler {
     if (!Array.isArray(permissions) || permissions.length === 0) {
       return { id: requestId, statusCode: StatusCode.BAD_REQUEST, message: 'At least one permission is required', error: 'At least one permission is required' };
     }
-    const result = await this.authService.createRole(roleName, permissions);
+    const result = await this.authService.createRole(roleName, permissions, actorUsername);
     if (!result.success) {
       const statusCode = result.conflict ? StatusCode.CONFLICT : StatusCode.BAD_REQUEST;
       return { id: requestId, statusCode, message: result.message, error: result.message };

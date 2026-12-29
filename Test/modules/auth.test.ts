@@ -15,6 +15,7 @@ interface AuthServiceResult {
 interface AuthServiceInstance {
   createUser(username: string, password: string, role: string, actor?: string): Promise<AuthServiceResult>;
   resetUserPassword(username: string, newPassword: string, actor?: string): Promise<AuthServiceResult>;
+  createRole(roleName: string, permissions: string[], actor?: string): Promise<AuthServiceResult>;
 }
 
 interface AxioDBModule {
@@ -1255,6 +1256,59 @@ class AuthTests extends TestRunner {
         const body = await readJson(res);
         assert.equal(res.status, 200);
         assert.ok((body.message ?? '').includes('Password reset successfully'), `Expected message to include "Password reset successfully", got "${body.message ?? ''}"`);
+      });
+
+      await this.test('Direct AuthService.createRole without actor is rejected', async () => {
+        const { CoreDBMS: Core } = require('../../axiodb.js') as AxioDBModule;
+        const authService = new Core.AuthService();
+        const result = await authService.createRole('NoActorRole', ['db:view']);
+        assert.equal(result.success, false);
+      });
+
+      await this.test('Delegated role with role:create cannot escalate permissions via custom role creation', async () => {
+        await fetch(`${BASE_URL}/auth/roles`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...authCookieHeader(this.adminCookie) },
+          body: JSON.stringify({
+            roleName: 'TeamLead',
+            permissions: ['role:create', 'user:create'],
+          }),
+        });
+
+        await fetch(`${BASE_URL}/auth/users`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...authCookieHeader(this.adminCookie) },
+          body: JSON.stringify({ username: 'teamlead', password: 'TeamLeadPass1', role: 'TeamLead' }),
+        });
+
+        const teamLeadCookie = await this.loginFlow('teamlead', 'TeamLeadPass1', 'TeamLeadPass2');
+
+        const escalateRes = await fetch(`${BASE_URL}/auth/roles`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...authCookieHeader(teamLeadCookie) },
+          body: JSON.stringify({
+            roleName: 'AlmostSuperAdmin',
+            permissions: ['role:create', 'user:delete', 'db:delete'],
+          }),
+        });
+        const escalateBody = await readJson(escalateRes);
+        assert.equal(escalateRes.status, 400);
+        assert.ok(
+          (escalateBody.message ?? '').includes('Cannot grant permission(s) you do not hold'),
+          `Expected unheld permission rejection, got "${escalateBody.message ?? ''}"`,
+        );
+
+        const subsetRes = await fetch(`${BASE_URL}/auth/roles`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...authCookieHeader(teamLeadCookie) },
+          body: JSON.stringify({
+            roleName: 'UserCreator',
+            permissions: ['user:create'],
+          }),
+        });
+        const subsetBody = await readJson(subsetRes);
+        assert.equal(subsetRes.status, 201);
+        assert.equal(subsetBody.statusCode, 201);
       });
     });
 

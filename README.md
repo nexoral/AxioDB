@@ -62,7 +62,7 @@ const { data } = await users.query({ age: { $gt: 25 } }).Sort({ age: -1 }).Limit
 console.log(data.documents);
 ```
 
-No server to run, no `node-gyp`, no `electron-rebuild`. Requires Node.js ≥22 (also verified on Bun v1.4.0).
+No server to run, no `node-gyp`, no `electron-rebuild`. Requires Node.js ≥22 (also verified on Bun v1.4.5). For security, use patched runtime releases: **Node.js** `>=22.23.4` / `>=24.22.1` / `>=26.15.1`, **Bun** `>=1.4.4`, or the latest patched **Deno 2.x**.
 
 ### 🤖 AI Agent Skill
 

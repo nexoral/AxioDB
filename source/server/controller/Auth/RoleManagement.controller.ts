@@ -36,7 +36,7 @@ export default class RoleManagementController {
       );
     }
 
-    const result = await this.authService.createRole(roleName, permissions);
+    const result = await this.authService.createRole(roleName, permissions, request.authUser?.username);
     if (!result.success) {
       const statusCode = result.conflict ? StatusCodes.CONFLICT : StatusCodes.BAD_REQUEST;
       return sendResponse(reply, buildResponse(statusCode, result.message));

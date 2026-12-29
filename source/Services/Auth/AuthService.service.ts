@@ -338,6 +338,7 @@ export default class AuthService {
   public async createRole(
     roleName: string,
     permissions: string[],
+    actorUsername?: string,
   ): Promise<MutationResult> {
     if (PermissionChecker.roleExists(roleName)) {
       return { success: false, message: "Role already exists", conflict: true };
@@ -349,6 +350,30 @@ export default class AuthService {
         success: false,
         message: `Unknown permission key(s): ${invalidPermissions.join(", ")}`,
       };
+    }
+
+    if (!actorUsername) {
+      return {
+        success: false,
+        message: `Only a ${SUPER_ADMIN_ROLE} or an authorized user can create a role`,
+      };
+    }
+    const actor = await this.findUserByUsername(actorUsername);
+    if (!actor) {
+      return {
+        success: false,
+        message: `Only a ${SUPER_ADMIN_ROLE} or an authorized user can create a role`,
+      };
+    }
+    if (actor.role !== SUPER_ADMIN_ROLE) {
+      const actorPermissions = new Set(PermissionChecker.getPermissionsForRole(actor.role));
+      const disallowedPermissions = permissions.filter((key) => !actorPermissions.has(key));
+      if (disallowedPermissions.length > 0) {
+        return {
+          success: false,
+          message: `Cannot grant permission(s) you do not hold: ${disallowedPermissions.join(", ")}`,
+        };
+      }
     }
 
     const document: RoleDocument = {
