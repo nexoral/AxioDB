@@ -993,6 +993,59 @@ class TcpAuthTests extends TestRunner {
         } finally {
           releaseImport('TcpConflictDB');
         }
+
+        const startTypeTest = await dbHandler!.handleImportDatabase(
+          'req-type-0',
+          { chunkIndex: 0, totalChunks: 2, data: chunk600, transferId: 'type-test' },
+          'conn-type-test',
+          'tcpsuperadmin',
+        );
+        assert.equal(startTypeTest.statusCode, 200);
+
+        const wrongTypeRes = await dbHandler!.handleImportDatabase(
+          'req-type-bad',
+          { chunkIndex: '1' as unknown as number, totalChunks: 2, data: chunk600, transferId: 'type-test' },
+          'conn-type-test',
+          'tcpsuperadmin',
+        );
+        assert.equal(wrongTypeRes.statusCode, 400);
+
+        const wrongTotalRes = await dbHandler!.handleImportDatabase(
+          'req-total-bad',
+          { chunkIndex: 1, totalChunks: '2' as unknown as number, data: chunk600, transferId: 'type-test' },
+          'conn-type-test',
+          'tcpsuperadmin',
+        );
+        assert.equal(wrongTotalRes.statusCode, 400);
+
+        const dupStart = await dbHandler!.handleImportDatabase(
+          'req-dup-0',
+          { chunkIndex: 0, totalChunks: 3, data: chunk600, transferId: 'dup-test' },
+          'conn-dup-test',
+          'tcpsuperadmin',
+        );
+        assert.equal(dupStart.statusCode, 200);
+
+        const [dupA, dupB] = await Promise.all([
+          dbHandler!.handleImportDatabase(
+            'req-dup-1a',
+            { chunkIndex: 1, totalChunks: 3, data: chunk600, transferId: 'dup-test' },
+            'conn-dup-test',
+            'tcpsuperadmin',
+          ),
+          dbHandler!.handleImportDatabase(
+            'req-dup-1b',
+            { chunkIndex: 1, totalChunks: 3, data: chunk600, transferId: 'dup-test' },
+            'conn-dup-test',
+            'tcpsuperadmin',
+          ),
+        ]);
+        const dupStatuses = [dupA.statusCode, dupB.statusCode].sort();
+        assert.equal(dupStatuses[0], 200);
+        assert.equal(dupStatuses[1], 400);
+
+        dbHandler!.cleanupConnection('conn-type-test');
+        dbHandler!.cleanupConnection('conn-dup-test');
       });
     });
   }
