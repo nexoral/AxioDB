@@ -706,7 +706,7 @@ jobs:
 
       - name: Package Linux desktop apps
         working-directory: electron
-        run: npx electron-builder --linux deb AppImage --publish never
+        run: npx electron-builder --linux deb AppImage -c.compression=maximum --publish never
 
       - name: Stage Linux desktop packages
         run: |
