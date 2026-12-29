@@ -1,8 +1,10 @@
 import * as fs from 'fs';
 import * as path from 'path';
+import * as vm from 'vm';
 import * as zlib from 'zlib';
 import { pipeline } from 'node:stream/promises';
 import { execFileSync } from 'child_process';
+import { Worker } from 'worker_threads';
 import TestRunner = require('../helpers/TestRunner');
 import { assert } from '../helpers/assertions';
 import fixtures = require('../helpers/fixtures');
@@ -10,6 +12,8 @@ import { AxioDB } from '../../axiodb.js';
 import countDocumentsInFolder from '../../lib/server/helper/documentCounterInFolder.helper.js';
 import FileManager from '../../lib/engine/Filesystem/FileManager.js';
 import FolderManager from '../../lib/engine/Filesystem/FolderManager.js';
+import RegexGuard from '../../lib/Helper/RegexGuard.helper.js';
+import { workerSearchScript } from '../../lib/engine/node/workerScript.engine.js';
 import TarHelper from '../../lib/Helper/Tar.helper.js';
 import { unzipFile, UnsafeArchiveError, tarGzFolder } from '../../lib/utility/ZipUnzip.utils.js';
 
@@ -1424,6 +1428,70 @@ class CRUDTests extends TestRunner {
         const returnedTitles = allVecDocs.data.documents.map((d) => d.title);
         assert.ok(!returnedTitles.includes('CorruptedVecDoc'));
         assert.ok(!returnedTitles.includes('DimMismatchDoc'));
+      });
+    });
+
+    await this.describe('Worker RegexGuard Sync', async () => {
+      await this.test('Worker isSafeRegexPattern matches RegexGuard.isSafePattern for unsafe and safe patterns', async () => {
+        const ctx: {
+          require: (id: string) => unknown;
+          isSafeRegexPattern?: (p: string) => boolean;
+        } = {
+          require: () => ({ parentPort: null, workerData: null }),
+        };
+        vm.runInNewContext(workerSearchScript, ctx);
+        assert.ok(typeof ctx.isSafeRegexPattern === 'function');
+
+        const unsafePatterns = [
+          '(a+)+$',
+          '(a+){1,}',
+          '(a{2,}){2,}',
+          '(a|aa)+',
+          '(foo|foobar)+',
+          '(|x)+',
+          '(a|a)+',
+          '(?:a|aa)+',
+        ];
+        for (const pattern of unsafePatterns) {
+          assert.equal(RegexGuard.isSafePattern(pattern), false, `RegexGuard should reject ${pattern}`);
+          assert.equal(ctx.isSafeRegexPattern!(pattern), false, `Worker should reject ${pattern}`);
+        }
+
+        const safePatterns = [
+          '(a+)b',
+          '(a){2,9}',
+          '(foo|bar)+',
+          '[a+]+',
+          '^user_[0-9]+$',
+        ];
+        for (const pattern of safePatterns) {
+          assert.equal(RegexGuard.isSafePattern(pattern), true, `RegexGuard should allow ${pattern}`);
+          assert.equal(ctx.isSafeRegexPattern!(pattern), true, `Worker should allow ${pattern}`);
+        }
+      });
+
+      await this.test('Worker script rejects unsafe RegExp instance without freezing worker thread', async () => {
+        const chunk = [{ name: 'aaa' }, { name: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaa!' }];
+        const unsafeQuery = { name: { $regex: new RegExp('(a|aa)+$') } };
+
+        const start = Date.now();
+        let worker: Worker | undefined;
+        let res: unknown;
+        try {
+          res = await new Promise<unknown>((resolve) => {
+            worker = new Worker(workerSearchScript, {
+              eval: true,
+              workerData: { chunk, query: unsafeQuery },
+            });
+            worker.on('message', resolve);
+            worker.on('error', (err: Error) => resolve({ error: err.message }));
+          });
+        } finally {
+          await worker?.terminate();
+        }
+        const elapsed = Date.now() - start;
+        assert.ok(elapsed < 2000, `Worker ReDoS took too long: ${elapsed}ms`);
+        assert.ok(Array.isArray(res) && res.length === 0, 'Expected unsafe RegExp query to return 0 matches');
       });
     });
   }

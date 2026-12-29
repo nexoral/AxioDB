@@ -9,6 +9,66 @@
 
 const MATCHES_QUERY_FN = `
 var MAX_REGEX_LENGTH = 512;
+function isUnboundedRange(pattern, openIndex) {
+  var closeIndex = openIndex + 1;
+  while (closeIndex < pattern.length && pattern[closeIndex] !== '}') closeIndex++;
+  if (closeIndex >= pattern.length) return null;
+  var body = pattern.slice(openIndex + 1, closeIndex);
+  if (/^\\d+$/.test(body) || /^\\d+,\\d+$/.test(body)) return false;
+  if (/^\\d+,$/.test(body)) return true;
+  return null;
+}
+function peekGroupQuantifier(pattern, closeIndex) {
+  var next = pattern[closeIndex + 1];
+  if (next === '*' || next === '+') return 'unbounded';
+  if (next === '{') {
+    var bounded = isUnboundedRange(pattern, closeIndex + 1);
+    return bounded === true ? 'unbounded' : bounded === false ? 'bounded' : 'none';
+  }
+  if (next === '?') return 'bounded';
+  return 'none';
+}
+function stripGroupMarker(body) {
+  if (body[0] === '?' && body[1] === '<') {
+    var close = body.indexOf('>');
+    return close >= 0 ? body.slice(close + 1) : body;
+  }
+  if (body[0] === '?' && (body[1] === ':' || body[1] === '=' || body[1] === '!')) {
+    return body.slice(2);
+  }
+  return body;
+}
+function splitTopLevel(body) {
+  var branches = [];
+  var depth = 0, inClass = false, escaped = false, current = '';
+  for (var i = 0; i < body.length; i++) {
+    var c = body[i];
+    if (escaped) { escaped = false; current += c; continue; }
+    if (c === '\\\\') { escaped = true; current += c; continue; }
+    if (inClass) { current += c; if (c === ']') inClass = false; continue; }
+    if (c === '[') { inClass = true; current += c; continue; }
+    if (c === '(') { depth++; current += c; continue; }
+    if (c === ')') { depth--; current += c; continue; }
+    if (c === '|' && depth === 0) { branches.push(current); current = ''; continue; }
+    current += c;
+  }
+  branches.push(current);
+  return branches;
+}
+function hasOverlappingAlternation(body) {
+  var branches = splitTopLevel(body);
+  if (branches.length < 2) return false;
+  for (var i = 0; i < branches.length; i++) {
+    for (var j = 0; j < branches.length; j++) {
+      if (i === j) continue;
+      var a = branches[i], b = branches[j];
+      if (a === '' || b === '' || a === b) return true;
+      if (b.length > a.length && b.indexOf(a) === 0) return true;
+      if (a.length > b.length && a.indexOf(b) === 0) return true;
+    }
+  }
+  return false;
+}
 function isSafeRegexPattern(pattern) {
   if (typeof pattern !== 'string' || pattern.length === 0 || pattern.length > MAX_REGEX_LENGTH) return false;
   var inClass = false, escaped = false;
@@ -19,19 +79,24 @@ function isSafeRegexPattern(pattern) {
     if (c === '\\\\') { escaped = true; continue; }
     if (inClass) { if (c === ']') inClass = false; continue; }
     if (c === '[') { inClass = true; continue; }
-    if (c === '(') { groups.push(false); continue; }
+    if (c === '(') { groups.push({ openIndex: i, hasQuantifiedAtom: false }); continue; }
     if (c === ')') {
-      var hasQuant = groups.pop();
-      var next = pattern[i + 1];
-      var isUnbounded = next === '+' || next === '*';
-      if (isUnbounded && hasQuant) return false;
-      if ((isUnbounded || hasQuant) && groups.length > 0) {
-        groups[groups.length - 1] = true;
+      var group = groups.pop();
+      if (!group) continue;
+      var isUnbounded = peekGroupQuantifier(pattern, i) === 'unbounded';
+      if (isUnbounded) {
+        if (group.hasQuantifiedAtom) return false;
+        var body = pattern.slice(group.openIndex + 1, i);
+        if (hasOverlappingAlternation(stripGroupMarker(body))) return false;
+      }
+      if ((group.hasQuantifiedAtom || isUnbounded) && groups.length > 0) {
+        groups[groups.length - 1].hasQuantifiedAtom = true;
       }
       continue;
     }
-    if ((c === '+' || c === '*') && groups.length > 0) {
-      groups[groups.length - 1] = true;
+    var atomUnbounded = c === '+' || c === '*' || (c === '{' && isUnboundedRange(pattern, i) === true);
+    if (atomUnbounded && groups.length > 0) {
+      groups[groups.length - 1].hasQuantifiedAtom = true;
     }
   }
   return true;
@@ -69,6 +134,7 @@ function matchesQuery(item, query, isUpdated) {
         if (!qv._compiledRegex) {
           var pattern = qv.$regex;
           if (pattern instanceof RegExp) {
+            if (!isSafeRegexPattern(pattern.source)) return false;
             qv._compiledRegex = pattern;
           } else if (typeof pattern === 'string' && isSafeRegexPattern(pattern)) {
             qv._compiledRegex = new RegExp(pattern, qv.$options || 'i');
