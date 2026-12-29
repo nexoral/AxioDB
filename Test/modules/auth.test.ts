@@ -397,6 +397,36 @@ class AuthTests extends TestRunner {
         assert.equal(oldSessionRes.status, 401, 'Old session should be invalidated');
       });
 
+      await this.test('Successful password change resets the failure counter', async () => {
+        try {
+          for (let i = 0; i < 4; i++) {
+            const res = await fetch(`${BASE_URL}/auth/change-password`, {
+              method: 'PATCH',
+              headers: { 'Content-Type': 'application/json', ...authCookieHeader(this.adminCookie) },
+              body: JSON.stringify({ currentPassword: `wrong-reset-${i}`, newPassword: 'NewAdminPass2' }),
+            });
+            assert.equal(res.status, 400);
+          }
+
+          const okRes = await fetch(`${BASE_URL}/auth/change-password`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json', ...authCookieHeader(this.adminCookie) },
+            body: JSON.stringify({ currentPassword: 'NewAdminPass1', newPassword: 'NewAdminPass1' }),
+          });
+          assert.equal(okRes.status, 200);
+          this.adminCookie = extractCookie(okRes);
+
+          const freshFailureRes = await fetch(`${BASE_URL}/auth/change-password`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json', ...authCookieHeader(this.adminCookie) },
+            body: JSON.stringify({ currentPassword: 'wrong-after-reset', newPassword: 'NewAdminPass2' }),
+          });
+          assert.equal(freshFailureRes.status, 400, 'Failure counter should reset after a successful password change');
+        } finally {
+          CoreDBMS.LoginRateLimiter.clearAll();
+        }
+      });
+
       await this.test('Protected routes work after the password change', async () => {
         const res = await fetch(`${BASE_URL}/db/databases`, {
           headers: authCookieHeader(this.adminCookie),

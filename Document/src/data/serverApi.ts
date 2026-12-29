@@ -220,7 +220,7 @@ export const apiCategories: ApiCategory[] = [
         {
           method: "PATCH",
           path: "/api/auth/change-password",
-          description: "Changes the caller's own password. Requires the current password. Rotates the session, so any previously issued cookie for this account becomes invalid.",
+          description: "Changes the caller's own password. Requires the current password. Rotates the session, so any previously issued cookie for this account becomes invalid. Repeated wrong current passwords trigger a temporary cooldown (429) that blocks even the correct password until the cooldown expires; the counter resets on a successful change.",
           parameters: [
             { name: "currentPassword", type: "body", dataType: "string", required: true, description: "The account's current password" },
             { name: "newPassword", type: "body", dataType: "string", required: true, description: "The new password (min 4 characters)" },
@@ -243,6 +243,7 @@ export const apiCategories: ApiCategory[] = [
             { code: 200, description: "Success - Password changed, session rotated" },
             { code: 400, description: "Bad Request - Wrong current password or weak new password" },
             { code: 401, description: "Unauthorized - Session invalid or expired" },
+            { code: 429, description: "Too Many Requests - Cooldown active after repeated wrong current password attempts (blocks even the correct password until it expires)" },
           ],
         },
         {

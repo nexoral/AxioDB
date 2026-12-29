@@ -403,7 +403,7 @@
           "Authentication & Access Control"
         ],
         "summary": "Changes the caller's own password",
-        "description": "Changes the caller's own password. Requires the current password. Rotates the session, so any previously issued cookie for this account becomes invalid.",
+        "description": "Changes the caller's own password. Requires the current password. Rotates the session, so any previously issued cookie for this account becomes invalid. Repeated wrong current passwords trigger a temporary cooldown (429) that blocks even the correct password until the cooldown expires; the counter resets on a successful change.",
         "operationId": "patchApiAuthChangePassword",
         "parameters": [],
         "requestBody": {
@@ -459,6 +459,9 @@
           },
           "401": {
             "description": "Unauthorized - Session invalid or expired"
+          },
+          "429": {
+            "description": "Too Many Requests - Cooldown active after repeated wrong current password attempts (blocks even the correct password until it expires)"
           }
         },
         "security": [
