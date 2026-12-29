@@ -4,20 +4,44 @@ import { MultipartFile } from "./HttpTypes";
 
 export default class MultipartHelper {
   public static readonly MAX_HEADER_SIZE = 64 * 1024;
+  public static readonly MAX_FILE_SIZE = 200 * 1024 * 1024;
 
-  public static async parseFile(req: IncomingMessage, boundary: string): Promise<MultipartFile | null> {
+  public static async parseFile(
+    req: IncomingMessage,
+    boundary: string,
+    maxFileSize: number = MultipartHelper.MAX_FILE_SIZE,
+  ): Promise<MultipartFile | null> {
     const headerEnd = Buffer.from("\r\n\r\n");
 
     let headerBuffer = Buffer.alloc(0);
     let foundHeaders = false;
     let filename = "";
-    const fileStream = new PassThrough();
+    const fileStream: PassThrough & { truncated?: boolean } = new PassThrough();
+    let bytesWritten = 0;
 
     let tail = Buffer.alloc(0);
     const boundaryWithCrlf = Buffer.from(`\r\n--${boundary}`);
 
     return new Promise<MultipartFile | null>((resolve, reject) => {
       let resolved = false;
+
+      const writeChunk = (data: Buffer): boolean => {
+        if (bytesWritten + data.length > maxFileSize) {
+          const allowed = maxFileSize - bytesWritten;
+          if (allowed > 0) {
+            fileStream.write(data.subarray(0, allowed));
+            bytesWritten += allowed;
+          }
+          fileStream.truncated = true;
+          fileStream.end();
+          req.removeListener("data", onData);
+          req.resume();
+          return false;
+        }
+        bytesWritten += data.length;
+        fileStream.write(data);
+        return true;
+      };
 
       const onData = (chunk: Buffer): void => {
         if (!foundHeaders) {
@@ -63,8 +87,8 @@ export default class MultipartHelper {
 
         if (boundaryIndex !== -1) {
           const fileData = combined.subarray(0, boundaryIndex);
-          if (fileData.length > 0) {
-            fileStream.write(fileData);
+          if (fileData.length > 0 && !writeChunk(fileData)) {
+            return;
           }
           fileStream.end();
           req.removeListener("data", onData);
@@ -73,7 +97,9 @@ export default class MultipartHelper {
           const safeLength = Math.max(0, combined.length - (boundaryWithCrlf.length + 2));
           if (safeLength > 0) {
             const safeData = combined.subarray(0, safeLength);
-            fileStream.write(safeData);
+            if (!writeChunk(safeData)) {
+              return;
+            }
             tail = combined.subarray(safeLength);
           } else {
             tail = combined;
@@ -95,8 +121,8 @@ export default class MultipartHelper {
           resolve(null);
         }
         if (!fileStream.writableEnded) {
-          if (tail.length > 0) {
-            fileStream.write(tail);
+          if (tail.length > 0 && !writeChunk(tail)) {
+            return;
           }
           fileStream.end();
         }
