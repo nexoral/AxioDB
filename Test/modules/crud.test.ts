@@ -1471,18 +1471,24 @@ class CRUDTests extends TestRunner {
       });
 
       await this.test('Worker script rejects unsafe RegExp instance without freezing worker thread', async () => {
-        const chunk = [{ name: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaa!' }];
+        const chunk = [{ name: 'aaa' }, { name: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaa!' }];
         const unsafeQuery = { name: { $regex: new RegExp('(a|aa)+$') } };
 
         const start = Date.now();
-        const res = await new Promise<unknown>((resolve) => {
-          const worker = new Worker(workerSearchScript, {
-            eval: true,
-            workerData: { chunk, query: unsafeQuery },
+        let worker: Worker | undefined;
+        let res: unknown;
+        try {
+          res = await new Promise<unknown>((resolve) => {
+            worker = new Worker(workerSearchScript, {
+              eval: true,
+              workerData: { chunk, query: unsafeQuery },
+            });
+            worker.on('message', resolve);
+            worker.on('error', (err: Error) => resolve({ error: err.message }));
           });
-          worker.on('message', resolve);
-          worker.on('error', (err: Error) => resolve({ error: err.message }));
-        });
+        } finally {
+          await worker?.terminate();
+        }
         const elapsed = Date.now() - start;
         assert.ok(elapsed < 2000, `Worker ReDoS took too long: ${elapsed}ms`);
         assert.ok(Array.isArray(res) && res.length === 0, 'Expected unsafe RegExp query to return 0 matches');
