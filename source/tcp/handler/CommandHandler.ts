@@ -148,8 +148,10 @@ export class CommandHandler {
         case CommandType.LIST_ROLES:
           return await this.authHandler.handleListRoles(id);
 
-        case CommandType.CREATE_ROLE:
-          return await this.authHandler.handleCreateRole(id, params);
+        case CommandType.CREATE_ROLE: {
+          const authUser = this.connectionManager.getAuthUser(context.connectionId);
+          return await this.authHandler.handleCreateRole(id, params, authUser?.username);
+        }
 
         case CommandType.DELETE_ROLE:
           return await this.authHandler.handleDeleteRole(id, params);
