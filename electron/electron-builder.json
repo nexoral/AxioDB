@@ -7,7 +7,7 @@
     "output": "release",
     "buildResources": "resources"
   },
-  "compression": "maximum",
+  "compression": "normal",
   "files": [
     "dist/**/*",
     "dist-electron/**/*",
