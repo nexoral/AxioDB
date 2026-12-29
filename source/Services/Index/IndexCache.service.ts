@@ -62,6 +62,8 @@ export class IndexCache {
   private docMap: string[] = [];
   private docMapLookup: Map<string, number> = new Map();
   private docMapLoaded = false;
+  private docMapLoadPromise: Promise<void> | null = null;
+  private docMapGeneration = 0;
 
   // TTL constants (5-15 minutes in milliseconds)
   private static readonly MIN_TTL_MS = 5 * 60 * 1000;   // 5 minutes
@@ -83,37 +85,66 @@ export class IndexCache {
   }
 
   public async ensureDocMapLoaded(): Promise<void> {
-    if (this.docMapLoaded) return;
-    this.docMapLoaded = true;
+    while (!this.docMapLoaded) {
+      if (this.docMapLoadPromise) {
+        await this.docMapLoadPromise;
+        continue;
+      }
+
+      const generation = this.docMapGeneration;
+      const loadPromise = this.loadDocMapFromDisk(generation);
+      this.docMapLoadPromise = loadPromise;
+      try {
+        await loadPromise;
+      } finally {
+        if (this.docMapLoadPromise === loadPromise) {
+          this.docMapLoadPromise = null;
+        }
+      }
+    }
+  }
+
+  private static parseDocMapKey(line: string, ext: string): string | null {
+    const trimmed = line.trim();
+    if (!trimmed) return null;
+    try {
+      const entry = JSON.parse(trimmed) as unknown;
+      let rawKey: unknown;
+      if (Array.isArray(entry) && entry.length >= 1) {
+        rawKey = entry[0];
+      } else if (entry && typeof entry === 'object' && 'k' in entry) {
+        rawKey = (entry as { k?: unknown }).k;
+      }
+      if (rawKey === undefined) return null;
+      const key = String(rawKey);
+      return key.endsWith(ext) ? key.slice(0, -ext.length) : key;
+    } catch {
+      return null;
+    }
+  }
+
+  private async loadDocMapFromDisk(generation: number): Promise<void> {
+    const newDocMap: string[] = [];
+    const newDocMapLookup: Map<string, number> = new Map();
+
     try {
       const docIdPath = `${this.indexFolderPath}/documentId${General.Index_File_EXT}`;
       const exists = await this.fileManager.FileExists(docIdPath);
-      if (!exists.status) return;
-      const lines = await this.fileManager.ReadLines(docIdPath);
-      if (lines.length <= 1) return;
-      const ext = General.DBMS_File_EXT;
-      const extLen = ext.length;
-      for (let i = 1; i < lines.length; i++) {
-        const line = lines[i].trim();
-        if (!line) continue;
-        try {
-          const entry = JSON.parse(line);
-          let key: string | undefined;
-          if (Array.isArray(entry) && entry.length >= 1) {
-            key = String(entry[0]);
-          } else if (entry && entry.k !== undefined) {
-            key = String(entry.k);
-          }
-          if (key) {
-            if (key.endsWith(ext)) key = key.slice(0, -extLen);
-            if (!this.docMapLookup.has(key)) {
-              this.docMap.push(key);
-              this.docMapLookup.set(key, this.docMap.length - 1);
-            }
-          }
-        } catch { /* skip corrupted lines */ }
+      if (exists.status) {
+        const lines = await this.fileManager.ReadLines(docIdPath);
+        for (let i = 1; i < lines.length; i++) {
+          const key = IndexCache.parseDocMapKey(lines[i], General.DBMS_File_EXT);
+          if (!key || newDocMapLookup.has(key)) continue;
+          newDocMap.push(key);
+          newDocMapLookup.set(key, newDocMap.length - 1);
+        }
       }
     } catch { /* documentId.jsonl may not exist yet */ }
+
+    if (generation !== this.docMapGeneration) return;
+    this.docMap = newDocMap;
+    this.docMapLookup = newDocMapLookup;
+    this.docMapLoaded = true;
   }
 
   /**
@@ -303,6 +334,7 @@ export class IndexCache {
 
       try {
         await fs.rename(tempPath, indexPath);
+        await this.syncIndexDirectory();
       } catch {
         await fs.unlink(tempPath).catch(() => {});
         this.cache.delete(fieldName);
@@ -340,6 +372,30 @@ export class IndexCache {
     this.docMap = [];
     this.docMapLookup.clear();
     this.docMapLoaded = false;
+    this.docMapLoadPromise = null;
+    this.docMapGeneration++;
+  }
+
+  /**
+   * Syncs the index directory after rename() so the updated directory entry
+   * survives OS crashes/power loss on platforms that support directory fsync.
+   */
+  private async syncIndexDirectory(): Promise<void> {
+    let dirHandle: Awaited<ReturnType<typeof fs.open>> | undefined;
+    try {
+      dirHandle = await fs.open(this.indexFolderPath, "r");
+      await dirHandle.sync();
+    } catch (error: unknown) {
+      const code = (error as NodeJS.ErrnoException | null)?.code;
+      const unsupportedCodes = new Set(["EISDIR", "EINVAL", "EPERM", "EACCES", "EBADF", "ENOTSUP", "EOPNOTSUPP"]);
+      if (!code || !unsupportedCodes.has(code)) {
+        throw error;
+      }
+    } finally {
+      if (dirHandle) {
+        await dirHandle.close();
+      }
+    }
   }
 
   /**

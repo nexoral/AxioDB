@@ -725,7 +725,7 @@ jobs:
     name: Build macOS GUI
     needs: [release_check]
     if: needs.release_check.outputs.exists == 'false'
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     permissions:
       contents: read
     steps:
@@ -743,8 +743,8 @@ jobs:
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
-            ~/Library/Caches/electron
-            ~/Library/Caches/electron-builder
+            ~/.cache/electron
+            ~/.cache/electron-builder
           key: ${{ runner.os }}-electron-builder-${{ hashFiles('electron/package-lock.json') }}
           restore-keys: |
             ${{ runner.os }}-electron-builder-

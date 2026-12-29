@@ -15,6 +15,7 @@ import { spawn } from 'child_process';
 import TestRunner = require('../helpers/TestRunner');
 import { assert } from '../helpers/assertions';
 import { General } from '../../lib/config/Keys/Keys.js';
+import { IndexCache } from '../../lib/Services/Index/IndexCache.service.js';
 
 const LIB_DB_PATH = path.resolve(__dirname, '../../axiodb.js');
 
@@ -309,6 +310,157 @@ class CrashRecoveryTests extends TestRunner {
 
         this.log(`     Recovered ${total} documents; cat_a=${catA}, email_match=${emailMatch}, range_match=${rangeMatch}`, 'gray');
       }, { timeout: 25000 });
+    });
+
+    await this.describe('IndexCache docMap reload & directory sync', async () => {
+      await this.test('overlapping ensureDocMapLoaded calls share one disk read', async () => {
+        const colPath = path.join(this.testDir, 'SharedDocMapLoad');
+        const indexDir = path.join(colPath, 'indexes');
+        fs.mkdirSync(indexDir, { recursive: true });
+        fs.writeFileSync(
+          path.join(indexDir, `documentId${General.Index_File_EXT}`),
+          [
+            JSON.stringify({ fieldName: 'documentId', type: 'header' }),
+            JSON.stringify(['docA.axiodb', 0]),
+            JSON.stringify({ k: 'docB.axiodb' }),
+            'corrupted-json',
+          ].join('\n'),
+          'utf-8'
+        );
+
+        const cache = IndexCache.getInstance(colPath);
+        try {
+          const fm = (cache as unknown as {
+            fileManager: { ReadLines: (p: string) => Promise<string[]> };
+          }).fileManager;
+          const origReadLines = fm.ReadLines.bind(fm);
+          let readCount = 0;
+          fm.ReadLines = async (p: string): Promise<string[]> => {
+            readCount++;
+            await new Promise((r) => setTimeout(r, 30));
+            return origReadLines(p);
+          };
+
+          await Promise.all([
+            cache.ensureDocMapLoaded(),
+            cache.ensureDocMapLoaded(),
+            cache.ensureDocMapLoaded(),
+          ]);
+
+          assert.equal(readCount, 1, 'Concurrent callers should share a single ReadLines call');
+          const docMap = cache.getDocMap();
+          assert.equal(docMap.length, 2, 'Should load both valid doc IDs and skip corrupted lines');
+          assert.equal(docMap[0], 'docA', 'First pointer should resolve to docA');
+          assert.equal(docMap[1], 'docB', 'Second pointer should resolve to docB');
+        } finally {
+          IndexCache.releaseInstance(colPath);
+        }
+      });
+
+      await this.test('invalidateAll during in-flight load forces waiting callers to await replacement load', async () => {
+        const colPath = path.join(this.testDir, 'InvalidatedDocMapLoad');
+        const indexDir = path.join(colPath, 'indexes');
+        const docIdPath = path.join(indexDir, `documentId${General.Index_File_EXT}`);
+        fs.mkdirSync(indexDir, { recursive: true });
+        fs.writeFileSync(
+          docIdPath,
+          [
+            JSON.stringify({ fieldName: 'documentId', type: 'header' }),
+            JSON.stringify(['oldDoc.axiodb', 0]),
+          ].join('\n'),
+          'utf-8'
+        );
+
+        const cache = IndexCache.getInstance(colPath);
+        try {
+          const fm = (cache as unknown as {
+            fileManager: { ReadLines: (p: string) => Promise<string[]> };
+          }).fileManager;
+          const origReadLines = fm.ReadLines.bind(fm);
+          let callNum = 0;
+          let releaseFirstRead!: () => void;
+          const firstReadGate = new Promise<void>((resolve) => { releaseFirstRead = resolve; });
+
+          fm.ReadLines = async (p: string): Promise<string[]> => {
+            callNum++;
+            if (callNum === 1) {
+              const staleLines = await origReadLines(p);
+              await firstReadGate;
+              return staleLines;
+            }
+            return origReadLines(p);
+          };
+
+          const waiter1 = cache.ensureDocMapLoaded();
+          const waiter2 = cache.ensureDocMapLoaded();
+          await new Promise((r) => setTimeout(r, 20));
+
+          // Update disk state and invalidate while generation 0 is still in flight
+          fs.writeFileSync(
+            docIdPath,
+            [
+              JSON.stringify({ fieldName: 'documentId', type: 'header' }),
+              JSON.stringify(['newDoc.axiodb', 0]),
+            ].join('\n'),
+            'utf-8'
+          );
+          await cache.invalidateAll();
+          releaseFirstRead();
+
+          await Promise.all([waiter1, waiter2]);
+
+          assert.ok(callNum >= 2, 'Waiting callers should retry and run a replacement disk load');
+          const docMap = cache.getDocMap();
+          assert.equal(docMap.length, 1, 'Recovered docMap should not be empty');
+          assert.equal(docMap[0], 'newDoc', 'Waiting callers should receive the new generation docMap');
+        } finally {
+          IndexCache.releaseInstance(colPath);
+        }
+      });
+
+      await this.test('syncIndexDirectory ignores unsupported errno codes and rethrows unexpected errors', async () => {
+        const colPath = path.join(this.testDir, 'SyncIndexDirErrors');
+        fs.mkdirSync(path.join(colPath, 'indexes'), { recursive: true });
+        const cache = IndexCache.getInstance(colPath);
+        const fsPromises = await import('fs/promises');
+        const fsMod = (fsPromises as unknown as {
+          default?: { open: typeof fsPromises.open };
+          open: typeof fsPromises.open;
+        });
+        const target = fsMod.default ?? fsMod;
+        const origOpen = target.open;
+
+        const callSync = async (): Promise<void> => {
+          await (cache as unknown as { syncIndexDirectory: () => Promise<void> }).syncIndexDirectory();
+        };
+
+        try {
+          // Unsupported errno should be swallowed cleanly
+          target.open = (async () => {
+            const err = new Error('unsupported') as NodeJS.ErrnoException;
+            err.code = 'EINVAL';
+            throw err;
+          }) as unknown as typeof fsPromises.open;
+          await callSync();
+
+          // Unexpected errno must propagate
+          target.open = (async () => {
+            const err = new Error('disk failure') as NodeJS.ErrnoException;
+            err.code = 'EIO';
+            throw err;
+          }) as unknown as typeof fsPromises.open;
+          let caughtCode: string | undefined;
+          try {
+            await callSync();
+          } catch (e: unknown) {
+            caughtCode = (e as NodeJS.ErrnoException | null)?.code;
+          }
+          assert.equal(caughtCode, 'EIO', 'Unexpected EIO error should be rethrown');
+        } finally {
+          target.open = origOpen;
+          IndexCache.releaseInstance(colPath);
+        }
+      });
     });
   }
 }
