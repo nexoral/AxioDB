@@ -1243,18 +1243,20 @@ class McpFunctionalTests extends TestRunner {
       }
     });
 
-    await this.test('axiodb_change_own_password returns 401 if session is revoked during password change', async () => {
+    await this.test('axiodb_change_own_password returns 401 and revokes other sessions if initiating session is revoked during password change', async () => {
       const raceSession = SessionStore.createSession('admin', 'Super Admin', false);
+      const otherSession = SessionStore.createSession('admin', 'Super Admin', false);
       const changePromise = this.call('axiodb_change_own_password', {
         sessionId: raceSession.sid,
         oldPassword: 'newAdminPassword123!',
         newPassword: 'newAdminPassword123!',
       });
-      // Revoke synchronously while changeOwnPassword is awaiting password verification/hashing
+      // Revoke only the initiating session while changeOwnPassword is awaiting password verification/hashing
       SessionStore.revokeSession(raceSession.sid);
       const res = await changePromise;
       assert.equal(res.statusCode, 401);
       assert.equal(res.data?.sessionId, undefined);
+      assert.equal(SessionStore.getSession(otherSession.sid), null, 'Other sessions must still be revoked');
     });
   }
 }

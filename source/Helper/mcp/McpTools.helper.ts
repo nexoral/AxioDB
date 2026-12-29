@@ -325,6 +325,8 @@ export function buildMcpTools(
 
       LoginRateLimiter.recordSuccess(clientIp, session!.username);
       const currentSession = SessionStore.getSession(session!.sid);
+      SessionStore.revokeSessionsForUser(session!.username);
+      AuthEvents.emit("user-revoked", session!.username);
       if (!currentSession) {
         return {
           statusCode: 401,
@@ -332,8 +334,6 @@ export function buildMcpTools(
           message: "Session was revoked. Please log in again.",
         };
       }
-      SessionStore.revokeSessionsForUser(currentSession.username);
-      AuthEvents.emit("user-revoked", currentSession.username);
       const newSession = SessionStore.createSession(currentSession.username, currentSession.role, false);
 
       return {
