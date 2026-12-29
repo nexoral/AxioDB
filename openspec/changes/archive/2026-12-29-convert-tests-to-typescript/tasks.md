@@ -53,7 +53,7 @@
 - [x] 7.1 Verify zero `.js` files remain under `Test/` (`find Test -name '*.js'`), zero `any` types were introduced (`grep -rn ': any\b\|as any\b' Test/`), and both `npm run build` and `npm run build:test` pass with exit code 0.
 - [x] 7.2 Run light targeted test suites on both runtimes (`npm run node-test crud`, `npm run node-test mcp-confirm`, `bun run bun-test crud`, `bun run bun-test mcp-confirm`) and confirm all pass.
 - [x] 7.3 Ask user permission before running full 14/14 `npm run node-test` and `bun run bun-test` (including heavy `read` 100k suite) and report results.
-- [ ] 7.4 Run `github-linguist` (or ask user to run it if outside sandbox) to confirm tracked JS drops from `28.56%` to `~2.6%`.
+- [x] 7.4 Run `github-linguist` (or ask user to run it if outside sandbox) to confirm tracked JS drops from `28.56%` to `~2.6%`.
 
 ## Workflow follow-up
 
