@@ -382,7 +382,8 @@ class TcpAuthTests extends TestRunner {
 
         const listAfterCreate = await adminClient.send(CommandType.LIST_INDEXES, { dbName: 'RbacDB', collectionName: 'People' });
         assert.equal(listAfterCreate.statusCode, 200);
-        const createdIndexes = (listAfterCreate.data ?? []) as IndexEntry[];
+        assert.ok(Array.isArray(listAfterCreate.data), 'Expected index list after create to be an array');
+        const createdIndexes = listAfterCreate.data as IndexEntry[];
         assert.ok(createdIndexes.some((entry) => entry.indexFieldName === 'name'), 'Index list should include the new index');
 
         const drop = await adminClient.send(CommandType.DROP_INDEX, { dbName: 'RbacDB', collectionName: 'People', indexName: 'name' });
@@ -390,7 +391,8 @@ class TcpAuthTests extends TestRunner {
 
         const listAfterDrop = await adminClient.send(CommandType.LIST_INDEXES, { dbName: 'RbacDB', collectionName: 'People' });
         assert.equal(listAfterDrop.statusCode, 200);
-        const remainingIndexes = (listAfterDrop.data ?? []) as IndexEntry[];
+        assert.ok(Array.isArray(listAfterDrop.data), 'Expected index list after drop to be an array');
+        const remainingIndexes = listAfterDrop.data as IndexEntry[];
         assert.ok(!remainingIndexes.some((entry) => entry.indexFieldName === 'name'), 'Index should be gone after drop');
       });
 

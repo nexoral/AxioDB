@@ -411,7 +411,8 @@ class AuthTests extends TestRunner {
       await this.test('config is hidden from the database listing', async () => {
         const res = await fetch(`${BASE_URL}/db/databases`, { headers: authCookieHeader(this.adminCookie) });
         const body = await readJson(res);
-        assert.ok(!(body.data?.ListOfDatabases ?? []).includes('config'));
+        assert.ok(Array.isArray(body.data?.ListOfDatabases), 'Expected ListOfDatabases to be an array');
+        assert.ok(!(body.data?.ListOfDatabases as string[]).includes('config'));
       });
     });
 
