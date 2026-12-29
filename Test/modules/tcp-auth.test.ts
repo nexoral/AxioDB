@@ -660,6 +660,50 @@ class TcpAuthTests extends TestRunner {
         client.close();
       });
 
+      await this.test('FIND_BY_IDS requires DOCUMENT_VIEW permission (403 without permission, 200 with permission)', async () => {
+        const superClient = await this.authenticatedClient('tcpsuperadmin', 'TcpSuperPass1');
+
+        const createRoleRes = await superClient.send(CommandType.CREATE_ROLE, {
+          roleName: 'tcp_metrics_only',
+          permissions: ['dashboard:view'],
+        });
+        assert.equal(createRoleRes.statusCode, 201);
+
+        const createUserRes = await superClient.send(CommandType.CREATE_USER, {
+          username: 'tcp_metrics_user',
+          password: 'MetricsTempPassword1!',
+          role: 'tcp_metrics_only',
+        });
+        assert.equal(createUserRes.statusCode, 201);
+
+        const changeRes = await authService.changeOwnPassword(
+          'tcp_metrics_user',
+          'MetricsTempPassword1!',
+          'MetricsPassword1!',
+        );
+        assert.equal(changeRes.success, true);
+
+        const metricsClient = await this.authenticatedClient('tcp_metrics_user', 'MetricsPassword1!');
+        const deniedRes = await metricsClient.send(CommandType.FIND_BY_IDS, {
+          dbName: 'RbacDB',
+          collectionName: 'People',
+          ids: ['nonexistent-doc-id'],
+        });
+        assert.equal(deniedRes.statusCode, 403);
+        metricsClient.close();
+
+        const allowedRes = await superClient.send(CommandType.FIND_BY_IDS, {
+          dbName: 'RbacDB',
+          collectionName: 'People',
+          ids: ['nonexistent-doc-id'],
+        });
+        assert.equal(allowedRes.statusCode, 200);
+
+        await superClient.send(CommandType.DELETE_USER, { username: 'tcp_metrics_user' });
+        await superClient.send(CommandType.DELETE_ROLE, { roleName: 'tcp_metrics_only' });
+        superClient.close();
+      });
+
       await this.test('EXPORT_DATABASE and IMPORT_DATABASE RBAC enforcement', async () => {
         const superClient = await this.authenticatedClient('tcpsuperadmin', 'TcpSuperPass1');
         await superClient.send(CommandType.CREATE_DB, { dbName: 'TcpAuthExportDB' });

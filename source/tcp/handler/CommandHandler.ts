@@ -73,7 +73,7 @@ export class CommandHandler {
         }
 
         const requiredPermission = TCP_COMMAND_PERMISSIONS[request.command];
-        if (requiredPermission && !PermissionChecker.roleHasPermission(authUser.role, requiredPermission)) {
+        if (!requiredPermission || !PermissionChecker.roleHasPermission(authUser.role, requiredPermission)) {
           return this.createErrorResponse(request.id, StatusCode.FORBIDDEN, ErrorMessage.INSUFFICIENT_PERMISSIONS);
         }
       }
