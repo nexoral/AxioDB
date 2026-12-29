@@ -338,13 +338,24 @@ install_gui() {
             exit 1
         fi
     elif [ "$OS" = "darwin" ]; then
-        ZIP_FILE=$(echo "$RELEASE_JSON" | grep -o '"name": *"[^"]*\.zip"' | head -1 | sed 's/.*"\([^"]*\.zip\)".*/\1/')
+        ZIP_FILES=$(echo "$RELEASE_JSON" | grep -o '"name": *"[^"]*\.zip"' | sed 's/.*"\([^"]*\.zip\)".*/\1/' || true)
+        if [ "$ARCH" = "arm64" ]; then
+            ZIP_FILE=$(echo "$ZIP_FILES" | grep -i 'arm64' | head -1 || true)
+        elif [ "$ARCH" = "amd64" ]; then
+            ZIP_FILE=$(echo "$ZIP_FILES" | grep -iE 'x64|amd64' | head -1 || true)
+            if [ -z "$ZIP_FILE" ]; then
+                ZIP_FILE=$(echo "$ZIP_FILES" | grep -iv 'arm64' | head -1 || true)
+            fi
+        fi
+        if [ -z "$ZIP_FILE" ] && [ "$ARCH" = "arm64" ]; then
+            ZIP_FILE=$(echo "$ZIP_FILES" | head -1 || true)
+        fi
 
         if [ -n "$ZIP_FILE" ]; then
             GUI_FILE="$ZIP_FILE"
             GUI_TYPE="zip"
         else
-            panel_row "✖ No macOS GUI installer found" ""
+            panel_row "✖ No macOS GUI installer found for ${ARCH}" ""
             panel_bottom
             rm -rf "$TMP_DIR"
             exit 1
