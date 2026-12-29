@@ -288,42 +288,19 @@ export function buildMcpTools(
       }
 
       const clientIp = typeof args._clientIp === "string" ? args._clientIp : "127.0.0.1";
-      const cooldown = LoginRateLimiter.getCooldownRemaining(clientIp, session!.username);
-      if (cooldown > 0) {
-        return {
-          statusCode: 429,
-          success: false,
-          message: `Too many failed attempts. Try again in ${Math.ceil(cooldown / 1000)}s.`,
-        };
-      }
-
-      if (!LoginRateLimiter.tryAcquireAttempt(clientIp, session!.username)) {
-        return {
-          statusCode: 429,
-          success: false,
-          message: "Too many failed attempts. Please try again later.",
-        };
-      }
-
-      let res: { success: boolean; message: string; invalidCurrentPassword?: boolean };
-      try {
-        res = await authService.changeOwnPassword(
-          session!.username,
-          args.oldPassword,
-          args.newPassword,
-        );
-      } finally {
-        LoginRateLimiter.releaseAttempt(clientIp, session!.username);
-      }
-
+      const res = await authService.changeOwnPassword(
+        session!.username,
+        args.oldPassword,
+        args.newPassword,
+        clientIp,
+      );
       if (!res.success) {
-        if (res.invalidCurrentPassword) {
-          LoginRateLimiter.recordFailure(clientIp, session!.username);
-        }
-        return { statusCode: 400, success: false, message: res.message };
+        return {
+          statusCode: res.rateLimited ? 429 : 400,
+          success: false,
+          message: res.message,
+        };
       }
-
-      LoginRateLimiter.recordSuccess(clientIp, session!.username);
       const currentSession = SessionStore.getSession(session!.sid);
       SessionStore.revokeSessionsForUser(session!.username);
       AuthEvents.emit("user-revoked", session!.username);

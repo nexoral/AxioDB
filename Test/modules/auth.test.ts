@@ -377,6 +377,24 @@ class AuthTests extends TestRunner {
         }
       });
 
+      await this.test('Concurrent HTTP change-password guesses cannot exceed the rate-limit threshold', async () => {
+        try {
+          const responses = await Promise.all(
+            Array.from({ length: 10 }, (_, i) =>
+              fetch(`${BASE_URL}/auth/change-password`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json', ...authCookieHeader(this.adminCookie) },
+                body: JSON.stringify({ currentPassword: `wrong-burst-${i}`, newPassword: 'NewAdminPass1' }),
+              }),
+            ),
+          );
+          assert.equal(responses.filter((r) => r.status === 400).length, 5);
+          assert.equal(responses.filter((r) => r.status === 429).length, 5);
+        } finally {
+          CoreDBMS.LoginRateLimiter.clearAll();
+        }
+      });
+
       await this.test('Change password succeeds and rotates the session', async () => {
         const res = await fetch(`${BASE_URL}/auth/change-password`, {
           method: 'PATCH',

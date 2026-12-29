@@ -206,39 +206,23 @@ export default class AuthHandler {
       return { id: requestId, statusCode: StatusCode.BAD_REQUEST, message: 'Password must be at least 8 characters', error: 'Password must be at least 8 characters' };
     }
 
-    const cooldownRemaining = LoginRateLimiter.getCooldownRemaining(remoteIp, username);
-    if (cooldownRemaining > 0) {
-      return {
-        id: requestId,
-        statusCode: StatusCode.TOO_MANY_REQUESTS,
-        message: `${ErrorMessage.TOO_MANY_LOGIN_ATTEMPTS} Try again in ${Math.ceil(cooldownRemaining / 1000)}s.`,
-        error: ErrorMessage.TOO_MANY_LOGIN_ATTEMPTS,
-      };
-    }
-
-    if (!LoginRateLimiter.tryAcquireAttempt(remoteIp, username)) {
-      return {
-        id: requestId,
-        statusCode: StatusCode.TOO_MANY_REQUESTS,
-        message: ErrorMessage.TOO_MANY_LOGIN_ATTEMPTS,
-        error: ErrorMessage.TOO_MANY_LOGIN_ATTEMPTS,
-      };
-    }
-
-    let result: { success: boolean; message: string; invalidCurrentPassword?: boolean };
-    try {
-      result = await this.authService.changeOwnPassword(username, currentPassword, newPassword);
-    } finally {
-      LoginRateLimiter.releaseAttempt(remoteIp, username);
-    }
-
+    const result = await this.authService.changeOwnPassword(
+      username,
+      currentPassword,
+      newPassword,
+      remoteIp,
+    );
     if (!result.success) {
-      if (result.invalidCurrentPassword) {
-        LoginRateLimiter.recordFailure(remoteIp, username);
+      if (result.rateLimited) {
+        return {
+          id: requestId,
+          statusCode: StatusCode.TOO_MANY_REQUESTS,
+          message: result.message,
+          error: ErrorMessage.TOO_MANY_LOGIN_ATTEMPTS,
+        };
       }
       return { id: requestId, statusCode: StatusCode.BAD_REQUEST, message: result.message, error: result.message };
     }
-    LoginRateLimiter.recordSuccess(remoteIp, username);
     SessionStore.revokeSessionsForUser(username);
     AuthEvents.emit('user-revoked', username);
     return { id: requestId, statusCode: StatusCode.OK, message: result.message };

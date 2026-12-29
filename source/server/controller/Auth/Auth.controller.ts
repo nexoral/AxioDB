@@ -117,29 +117,16 @@ export default class AuthController {
       );
     }
 
-    const cooldownRemaining = LoginRateLimiter.getCooldownRemaining(request.ip, authUser.username);
-    if (cooldownRemaining > 0) {
-      return sendResponse(
-        reply,
-        buildResponse(
-          StatusCodes.TOO_MANY_REQUESTS,
-          `Too many failed attempts. Try again in ${Math.ceil(cooldownRemaining / 1000)}s.`,
-        ),
-      );
-    }
-
     const result = await this.authService.changeOwnPassword(
       authUser.username,
       currentPassword,
       newPassword,
+      request.ip,
     );
     if (!result.success) {
-      if (result.invalidCurrentPassword) {
-        LoginRateLimiter.recordFailure(request.ip, authUser.username);
-      }
-      return sendResponse(reply, buildResponse(StatusCodes.BAD_REQUEST, result.message));
+      const status = result.rateLimited ? StatusCodes.TOO_MANY_REQUESTS : StatusCodes.BAD_REQUEST;
+      return sendResponse(reply, buildResponse(status, result.message));
     }
-    LoginRateLimiter.recordSuccess(request.ip, authUser.username);
 
     // Rotate the session so a still-live cookie can't keep referencing the old password state.
     SessionStore.revokeSessionsForUser(authUser.username);
