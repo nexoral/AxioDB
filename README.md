@@ -28,6 +28,8 @@
 
 👉 **[Official Documentation — axiodb.in](https://axiodb.in/)**: full guides, API reference, and examples. This README is a quick start.
 
+> If AxioDB saves you setup time, consider giving it a ⭐ on [GitHub](https://github.com/nexoral/AxioDB) — it helps more developers discover the project.
+
 ## Quick start
 
 ### Node.js & Bun
