@@ -9,6 +9,7 @@ import { AxioDB, CoreDBMS } from '../../axiodb.js';
 import type { AxioDB as LibAxioDB } from '../../lib/Services/Indexation.operation';
 import { buildMcpTools, type RegisteredTool } from '../../lib/Helper/mcp/McpTools.helper.js';
 import AuthSeeder from '../../lib/Services/Auth/AuthSeeder.service';
+import SessionStore from '../../lib/Services/Auth/SessionStore.service';
 
 interface McpResponsePayload {
   statusCode: number;
@@ -1240,6 +1241,20 @@ class McpFunctionalTests extends TestRunner {
       } finally {
         CoreDBMS.LoginRateLimiter.clearAll();
       }
+    });
+
+    await this.test('axiodb_change_own_password returns 401 if session is revoked during password change', async () => {
+      const raceSession = SessionStore.createSession('admin', 'Super Admin', false);
+      const changePromise = this.call('axiodb_change_own_password', {
+        sessionId: raceSession.sid,
+        oldPassword: 'newAdminPassword123!',
+        newPassword: 'newAdminPassword123!',
+      });
+      // Revoke synchronously while changeOwnPassword is awaiting password verification/hashing
+      SessionStore.revokeSession(raceSession.sid);
+      const res = await changePromise;
+      assert.equal(res.statusCode, 401);
+      assert.equal(res.data?.sessionId, undefined);
     });
   }
 }
