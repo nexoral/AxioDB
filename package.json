@@ -1,6 +1,6 @@
 {
   "name": "axiodb",
-  "version": "30.63.3",
+  "version": "30.63.4",
   "description": "Embedded Database for AI Agents. Everything you expect from a production database without having to run a database.",
   "main": "./axiodb.js",
   "types": "./axiodb.d.ts",
@@ -22,7 +22,7 @@
     "node-test": "npm run build:test && node ./.test-dist/run.js",
     "bun-test": "bun run build:test && bun ./.test-dist/run.js",
     "test": "npm run node-test --",
-    "build:benchmark": "tsc -p benchmark/tsconfig.json",
+    "build:benchmark": "npm run build && tsc -p benchmark/tsconfig.json",
     "benchmark": "npm run build:benchmark && node ./.benchmark-dist/run.js",
     "bun-benchmark": "bun run build:benchmark && bun ./.benchmark-dist/run.js",
     "build": "tsc && tsup source/config/DB.ts --format cjs --dts --target node22 --out-dir . --entry.axiodb source/config/DB.ts",
