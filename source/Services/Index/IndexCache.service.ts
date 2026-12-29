@@ -1,3 +1,4 @@
+import fs from "fs/promises";
 import { General } from "../../config/Keys/Keys";
 import FileManager from "../../engine/Filesystem/FileManager";
 import Converter from "../../Helper/Converter.helper";
@@ -290,10 +291,20 @@ export class IndexCache {
 
       const sanitizedFieldName = PathSanitizer.sanitizePathComponent(fieldName);
       const indexPath = PathSanitizer.safePath(this.indexFolderPath, `${sanitizedFieldName}${General.Index_File_EXT}`);
+      const tempPath = `${indexPath}.tmp-${process.pid}`;
       const jsonlContent = IndexManager.serializeIndexData(indexData, this.docMapLookup);
-      const writeResult = await this.fileManager.WriteFile(indexPath, jsonlContent);
+      const writeResult = await this.fileManager.WriteFileDurable(tempPath, jsonlContent);
 
       if (!writeResult.status) {
+        await fs.unlink(tempPath).catch(() => {});
+        this.cache.delete(fieldName);
+        return false;
+      }
+
+      try {
+        await fs.rename(tempPath, indexPath);
+      } catch {
+        await fs.unlink(tempPath).catch(() => {});
         this.cache.delete(fieldName);
         return false;
       }
@@ -326,6 +337,9 @@ export class IndexCache {
    */
   public async invalidateAll(): Promise<void> {
     this.cache.clear();
+    this.docMap = [];
+    this.docMapLookup.clear();
+    this.docMapLoaded = false;
   }
 
   /**
