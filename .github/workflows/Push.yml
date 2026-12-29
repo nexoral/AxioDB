@@ -722,16 +722,12 @@ jobs:
           if-no-files-found: error
 
   build_macos_release_assets:
-    name: "Build macOS GUI (${{ matrix.arch }})"
+    name: Build macOS GUI
     needs: [release_check]
     if: needs.release_check.outputs.exists == 'false'
     runs-on: macos-latest
     permissions:
       contents: read
-    strategy:
-      matrix:
-        arch: [arm64, x64]
-      fail-fast: false
     steps:
       - name: Checkout code
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -749,9 +745,8 @@ jobs:
           path: |
             ~/Library/Caches/electron
             ~/Library/Caches/electron-builder
-          key: ${{ runner.os }}-electron-builder-${{ matrix.arch }}-${{ hashFiles('electron/package-lock.json') }}
+          key: ${{ runner.os }}-electron-builder-${{ hashFiles('electron/package-lock.json') }}
           restore-keys: |
-            ${{ runner.os }}-electron-builder-${{ matrix.arch }}-
             ${{ runner.os }}-electron-builder-
 
       - name: Build Electron application
@@ -761,9 +756,9 @@ jobs:
           npm run build:renderer
           npm run build:main
 
-      - name: Package macOS desktop app (${{ matrix.arch }})
+      - name: Package macOS desktop app
         working-directory: electron
-        run: npx electron-builder --mac zip --${{ matrix.arch }} --publish never
+        run: npx electron-builder --mac zip --arm64 --x64 --publish never
 
       - name: Stage macOS desktop packages
         run: |
@@ -773,7 +768,7 @@ jobs:
       - name: Upload macOS release assets
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: macos-release-assets-${{ matrix.arch }}
+          name: macos-release-assets
           path: release-assets/gui/
           if-no-files-found: error
 
@@ -852,9 +847,8 @@ jobs:
       - name: Download macOS release assets
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          pattern: macos-release-assets-*
+          name: macos-release-assets
           path: macos-assets
-          merge-multiple: true
 
       - name: Download Windows release assets
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
