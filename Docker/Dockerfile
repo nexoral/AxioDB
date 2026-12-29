@@ -1,5 +1,5 @@
-# Node.js 22 Alpine (matches local dev environment)
-FROM node:26.15.0-alpine
+# Node.js 26.15.1 Alpine
+FROM node:26.15.1-alpine
 
 WORKDIR /app
 
