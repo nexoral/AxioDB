@@ -1,7 +1,7 @@
 {
   "name": "vite-react-typescript-starter",
   "private": true,
-  "version": "30.66.9",
+  "version": "30.67.10",
   "type": "module",
   "scripts": {
     "dev": "vite --host",
