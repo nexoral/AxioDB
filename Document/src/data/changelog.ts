@@ -12,6 +12,20 @@ export interface ChangelogEntry {
  */
 export const changelog: ChangelogEntry[] = [
   {
+    version: "30.63.3",
+    date: "2026-12-29",
+    title: "Unified TypeScript test suite across Node.js and Bun, Test/ directory flattening, and compile-time type safety",
+    changes: [
+      "Complete Test Suite TypeScript Migration (36 → 18 Files): Converted all JavaScript test runners, helpers (TestRunner.ts, assertions.ts, fixtures.ts), and 14 integration test suites to strict TypeScript with zero explicit any types and zero remaining .js files under Test/, preserving 100% of existing test logic, assertions, timeouts, and cleanup",
+      "Unified Node.js & Bun Test Architecture: Eliminated the duplicate Test/bun/ directory (~10,000 lines / ~400 KB of duplicated code) by adding lightweight runtime detection (process.versions.bun) in Test/run.ts, crash-recovery.test.ts, and read.test.ts (preserving Bun NO_PROXY handling, runtime-matched child spawns, 100k docs / 5000ms limit on Node, and 10k docs / 2000ms limit on Bun) — Bun now also runs the PackageInfo.helper.js layout assertions in http-api.test.ts",
+      "Flattened Test/ Layout: Removed the redundant Test/node/ wrapper so all test code lives directly under Test/run.ts, Test/helpers/, and Test/modules/*.test.ts; updated all relative imports and split path.join(__dirname, ...) paths (including MCP_TOOLS_FILE in mcp-confirm.test.ts) while keeping security traversal fixture strings untouched",
+      "Strict Compile-Then-Run Build Pipeline: Added Test/tsconfig.json (strict: true, module: CommonJS, target: ES2022, rootDir: '.', outDir: '../.test-dist', noEmitOnError: true, types: ['node']) and ignored .test-dist/ in .gitignore so compiled tests run identically on every supported Node.js (>=22.0.0) and Bun version with zero new dependencies",
+      "DRY package.json Scripts & Read Batch Logging: Added build:test and updated node-test and bun-test to reuse build:test (npm run build:test && node ./.test-dist/run.js, bun run build:test && bun ./.test-dist/run.js), keeping CI workflows untouched; added per-batch insertion progress logs in Test/modules/read.test.ts",
+      "Repository Language Mix & Verification: Tracked TypeScript rose to 88.89% (2.60 MB) and JavaScript dropped to 2.99% (87 KB, behind Go at 4.59%) per github-linguist; verified clean npm run build and npm run build:test, 14/14 Node suites passing, 14/14 Bun suites passing, and post-flatten mcp-confirm passing on both Node and Bun",
+      "Docs & Agent Guides Sync: Updated Test/AGENTS.md, AGENTS.md, source/AGENTS.md, CONTRIBUTING.md, and .github/copilot/settings.json to reference Test/modules/, Test/run.ts, and strict TypeScript conventions",
+    ],
+  },
+  {
     version: "30.63.2",
     date: "2026-12-29",
     title: "Full TypeScript migration for Electron Control, strict typecheck gating, and Axios/filter hardening",
