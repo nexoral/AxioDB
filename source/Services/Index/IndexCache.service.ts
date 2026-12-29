@@ -85,18 +85,41 @@ export class IndexCache {
   }
 
   public async ensureDocMapLoaded(): Promise<void> {
-    if (this.docMapLoaded) return;
-    if (this.docMapLoadPromise) return this.docMapLoadPromise;
-
-    const generation = this.docMapGeneration;
-    const loadPromise = this.loadDocMapFromDisk(generation);
-    this.docMapLoadPromise = loadPromise;
-    try {
-      await loadPromise;
-    } finally {
-      if (this.docMapLoadPromise === loadPromise) {
-        this.docMapLoadPromise = null;
+    while (!this.docMapLoaded) {
+      if (this.docMapLoadPromise) {
+        await this.docMapLoadPromise;
+        continue;
       }
+
+      const generation = this.docMapGeneration;
+      const loadPromise = this.loadDocMapFromDisk(generation);
+      this.docMapLoadPromise = loadPromise;
+      try {
+        await loadPromise;
+      } finally {
+        if (this.docMapLoadPromise === loadPromise) {
+          this.docMapLoadPromise = null;
+        }
+      }
+    }
+  }
+
+  private static parseDocMapKey(line: string, ext: string): string | null {
+    const trimmed = line.trim();
+    if (!trimmed) return null;
+    try {
+      const entry = JSON.parse(trimmed) as unknown;
+      let rawKey: unknown;
+      if (Array.isArray(entry) && entry.length >= 1) {
+        rawKey = entry[0];
+      } else if (entry && typeof entry === 'object' && 'k' in entry) {
+        rawKey = (entry as { k?: unknown }).k;
+      }
+      if (rawKey === undefined) return null;
+      const key = String(rawKey);
+      return key.endsWith(ext) ? key.slice(0, -ext.length) : key;
+    } catch {
+      return null;
     }
   }
 
@@ -109,27 +132,11 @@ export class IndexCache {
       const exists = await this.fileManager.FileExists(docIdPath);
       if (exists.status) {
         const lines = await this.fileManager.ReadLines(docIdPath);
-        const ext = General.DBMS_File_EXT;
-        const extLen = ext.length;
         for (let i = 1; i < lines.length; i++) {
-          const line = lines[i].trim();
-          if (!line) continue;
-          try {
-            const entry = JSON.parse(line);
-            let key: string | undefined;
-            if (Array.isArray(entry) && entry.length >= 1) {
-              key = String(entry[0]);
-            } else if (entry && entry.k !== undefined) {
-              key = String(entry.k);
-            }
-            if (key) {
-              if (key.endsWith(ext)) key = key.slice(0, -extLen);
-              if (!newDocMapLookup.has(key)) {
-                newDocMap.push(key);
-                newDocMapLookup.set(key, newDocMap.length - 1);
-              }
-            }
-          } catch { /* skip corrupted lines */ }
+          const key = IndexCache.parseDocMapKey(lines[i], General.DBMS_File_EXT);
+          if (!key || newDocMapLookup.has(key)) continue;
+          newDocMap.push(key);
+          newDocMapLookup.set(key, newDocMap.length - 1);
         }
       }
     } catch { /* documentId.jsonl may not exist yet */ }
