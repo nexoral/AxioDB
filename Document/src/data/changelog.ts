@@ -12,6 +12,16 @@ export interface ChangelogEntry {
  */
 export const changelog: ChangelogEntry[] = [
   {
+    version: "30.65.7",
+    date: "2026-12-29",
+    title: "Docker runtime CVE patch, RBAC custom-role privilege-escalation fix, and Worker RegexGuard sync",
+    changes: [
+      "Docker Base Image & Runtime Security (#534, PR #544): Upgraded Docker/Dockerfile base image from node:26.15.0-alpine to node:26.15.1-alpine to patch CVE-2026-143945 (V8 JSON.parse() use-after-free across HTTP, TCP, and MCP surfaces), updated the stale Dockerfile header comment, verified container health across all three surfaces, re-verified on Bun v1.4.5, and documented minimum patched runtime versions (Node.js >=22.23.4 / >=24.22.1 / >=26.15.1, Bun >=1.4.4, latest Deno 2.x) in README.md",
+      "Custom Role Creation Privilege Escalation Guard (#537, PR #545): Added actorUsername to AuthService.createRole() and forwarded authenticated caller identities from HTTP/MCP (RoleManagement.controller.ts) and TCP (CommandHandler.ts / Auth.handler.ts); non-Super Admin actors with role:create can no longer grant permissions their own role does not hold, with unit and HTTP/RBAC integration tests in Test/modules/auth.test.ts",
+      "Worker Thread RegexGuard Sync (#535, PR #546): Synced the inlined isSafeRegexPattern guard in source/engine/node/workerScript.engine.ts with RegexGuard.helper.ts to reject unbounded {n,} range quantifiers and overlapping alternations inside unbounded groups (e.g. (a|aa)+, (a+){1,}), added pattern.source validation when $regex is passed as a RegExp instance, and added Worker RegexGuard Sync tests in Test/modules/crud.test.ts",
+    ],
+  },
+  {
     version: "30.64.5",
     date: "2026-12-29",
     title: "RBAC and authentication hardening across HTTP, TCP, and MCP surfaces",
