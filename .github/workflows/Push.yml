@@ -618,8 +618,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GIT_AUTH_TOKEN_FOR_RELEASE }}
 
 
-  build_linux_release_assets:
-    name: Build Linux assets
+  build_cli_release_assets:
+    name: Build CLI binaries
     needs: [release_check]
     if: needs.release_check.outputs.exists == 'false'
     runs-on: ubuntu-latest
@@ -635,23 +635,6 @@ jobs:
           go-version: '1.22'
           cache: true
           cache-dependency-path: cli/go.sum
-
-      - name: Setup Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
-          node-version: '22'
-          cache: 'npm'
-          cache-dependency-path: electron/package-lock.json
-
-      - name: Cache electron-builder artifacts
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: |
-            ~/.cache/electron
-            ~/.cache/electron-builder
-          key: ${{ runner.os }}-electron-builder-${{ hashFiles('electron/package-lock.json') }}
-          restore-keys: |
-            ${{ runner.os }}-electron-builder-
 
       - name: Build CLI binaries
         run: |
@@ -671,13 +654,100 @@ jobs:
           GOOS=netbsd   GOARCH=amd64 go build -ldflags="-s -w" -o bin/axiodb_netbsd_amd64 .
           cd ..
 
-          mkdir -p release-assets/cli release-assets/gui
+          mkdir -p release-assets/cli
           cp cli/bin/axiodb_* release-assets/cli/
           cd cli/bin
           sha256sum axiodb_* > checksums.txt
           cd ../..
           cp cli/bin/checksums.txt release-assets/cli/
           cp cli/Scripts/install.sh cli/Scripts/install.ps1 release-assets/cli/
+
+      - name: Upload CLI release assets
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: cli-release-assets
+          path: release-assets/cli/
+          if-no-files-found: error
+
+  build_linux_release_assets:
+    name: Build Linux GUI
+    needs: [release_check]
+    if: needs.release_check.outputs.exists == 'false'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: electron/package-lock.json
+
+      - name: Cache electron-builder artifacts
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.cache/electron
+            ~/.cache/electron-builder
+          key: ${{ runner.os }}-electron-builder-${{ hashFiles('electron/package-lock.json') }}
+          restore-keys: |
+            ${{ runner.os }}-electron-builder-
+
+      - name: Build Electron application
+        working-directory: electron
+        run: |
+          npm ci
+          npm run build:renderer
+          npm run build:main
+
+      - name: Package Linux desktop apps
+        working-directory: electron
+        run: npx electron-builder --linux deb AppImage --publish never
+
+      - name: Stage Linux desktop packages
+        run: |
+          mkdir -p release-assets/gui
+          cp electron/release/*.deb release-assets/gui/
+          cp electron/release/*.AppImage release-assets/gui/
+
+      - name: Upload Linux release assets
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: linux-release-assets
+          path: release-assets/gui/
+          if-no-files-found: error
+
+  build_macos_release_assets:
+    name: Build macOS GUI
+    needs: [release_check]
+    if: needs.release_check.outputs.exists == 'false'
+    runs-on: macos-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: electron/package-lock.json
+
+      - name: Cache electron-builder artifacts
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/Library/Caches/electron
+            ~/Library/Caches/electron-builder
+          key: ${{ runner.os }}-electron-builder-${{ hashFiles('electron/package-lock.json') }}
+          restore-keys: |
+            ${{ runner.os }}-electron-builder-
 
       - name: Build Electron application
         working-directory: electron
@@ -690,25 +760,20 @@ jobs:
         working-directory: electron
         run: npx electron-builder --mac zip --publish never
 
-      - name: Package Linux desktop apps
-        working-directory: electron
-        run: npx electron-builder --linux deb AppImage --publish never
-
-      - name: Stage Linux and macOS desktop packages
+      - name: Stage macOS desktop packages
         run: |
-          cp electron/release/*.deb release-assets/gui/
-          cp electron/release/*.AppImage release-assets/gui/
+          mkdir -p release-assets/gui
           cp electron/release/*.zip release-assets/gui/
 
-      - name: Upload Linux release assets
+      - name: Upload macOS release assets
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: linux-release-assets
-          path: release-assets/
+          name: macos-release-assets
+          path: release-assets/gui/
           if-no-files-found: error
 
   build_windows_release_assets:
-    name: Build Windows installer
+    name: Build Windows GUI
     needs: [release_check]
     if: needs.release_check.outputs.exists == 'false'
     runs-on: windows-latest
@@ -758,7 +823,7 @@ jobs:
 
   publish_release:
     name: Publish GitHub release
-    needs: [release_check, build_linux_release_assets, build_windows_release_assets]
+    needs: [release_check, build_cli_release_assets, build_linux_release_assets, build_macos_release_assets, build_windows_release_assets]
     if: needs.release_check.outputs.exists == 'false'
     runs-on: ubuntu-latest
     permissions:
@@ -767,11 +832,23 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
+      - name: Download CLI release assets
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: cli-release-assets
+          path: release-assets/cli
+
       - name: Download Linux release assets
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: linux-release-assets
-          path: release-assets
+          path: linux-assets
+
+      - name: Download macOS release assets
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: macos-release-assets
+          path: macos-assets
 
       - name: Download Windows release assets
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -781,6 +858,9 @@ jobs:
 
       - name: Combine desktop artifacts and generate checksums
         run: |
+          mkdir -p release-assets/gui
+          mv linux-assets/*.deb linux-assets/*.AppImage release-assets/gui/
+          mv macos-assets/*.zip release-assets/gui/
           mv windows-assets/*.exe release-assets/gui/
           cd release-assets/gui
           sha256sum * > gui_checksums.txt
