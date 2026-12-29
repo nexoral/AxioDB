@@ -1476,9 +1476,11 @@ class CRUDTests extends TestRunner {
 
         const start = Date.now();
         let worker: Worker | undefined;
+        let timer: ReturnType<typeof setTimeout> | undefined;
         let res: unknown;
         try {
-          res = await new Promise<unknown>((resolve) => {
+          res = await new Promise<unknown>((resolve, reject) => {
+            timer = setTimeout(() => reject(new Error('Worker ReDoS check timed out after 2000ms')), 2000);
             worker = new Worker(workerSearchScript, {
               eval: true,
               workerData: { chunk, query: unsafeQuery },
@@ -1487,6 +1489,7 @@ class CRUDTests extends TestRunner {
             worker.on('error', (err: Error) => resolve({ error: err.message }));
           });
         } finally {
+          if (timer) clearTimeout(timer);
           await worker?.terminate();
         }
         const elapsed = Date.now() - start;
