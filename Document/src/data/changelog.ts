@@ -12,6 +12,17 @@ export interface ChangelogEntry {
  */
 export const changelog: ChangelogEntry[] = [
   {
+    version: "30.68.14",
+    date: "2026-12-31",
+    title: "WAL path containment, safe database imports, and TLS-required remote TCP",
+    changes: [
+      "Write-Ahead Log Path Containment: Validate transaction IDs before constructing WAL paths and reject WAL document filenames that escape their collection; recovery stops and preserves transaction metadata when replay or rollback fails validation. Added traversal regression coverage in Test/modules/transaction.test.ts",
+      "Imported Transaction-State Isolation: HTTP and TCP database imports now discard archived .transactions state before promoting an imported database, preventing untrusted WAL and transaction registry data from being replayed during collection recovery. Added an import regression case in Test/modules/auth.test.ts",
+      "Remote TCP Transport Protection: Require the existing TLS configuration when the TCP server binds outside loopback while preserving plaintext loopback use. Added non-loopback binding coverage in Test/modules/tcp-tls.test.ts",
+      "Verification: Passed the auth, transaction, tcp-auth, tcp-noauth, tcp-tls, and crash-recovery Node test suites; the read suite was not run",
+    ],
+  },
+  {
     version: "30.68.13",
     date: "2026-12-29",
     title: "HTTP and TCP database import upload limits (200 MB), transferId isolation, and concurrency hardening",
