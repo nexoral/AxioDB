@@ -1,4 +1,4 @@
-import { Server, Socket, createServer } from 'net';
+import { Server, Socket, createServer, isIPv4 } from 'net';
 import { createServer as createTLSServer } from 'tls';
 import fs from 'fs';
 import { AxioDB } from '../../Services/Indexation.operation';
@@ -53,6 +53,15 @@ export default async function createAxioDBTCPServer(
   requireAuth: boolean = true,
   tlsOptions?: TCPTLSOptions,
 ): Promise<Server> {
+  const host = process.env.AXIODB_HOST || "127.0.0.1";
+  const isLoopbackHost =
+    host === "localhost" ||
+    host === "::1" ||
+    (isIPv4(host) && host.startsWith("127."));
+  if (!tlsOptions && !isLoopbackHost) {
+    throw new Error("TCP TLS is required when binding outside loopback.");
+  }
+
   const connectionManager = new ConnectionManager();
   const commandHandler = new CommandHandler(axioDB, connectionManager, requireAuth);
   let server: Server;
@@ -111,7 +120,6 @@ export default async function createAxioDBTCPServer(
   });
 
   // Start listening
-  const host = process.env.AXIODB_HOST || "127.0.0.1";
   server.listen(port, host, () => {
     Logger.info(
       `[AxioDB TCP Server] Started Listening on port ${port}${tlsOptions ? ' (TLS)' : ''}`,

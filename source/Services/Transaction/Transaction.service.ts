@@ -15,6 +15,7 @@ import LockManager from "./LockManager.service";
 import TransactionIndexManager from "./TransactionIndexManager.service";
 import TransactionRegistry from "./TransactionRegistry.service";
 import WriteAheadLog from "./WriteAheadLog.service";
+import Logger from "../../Helper/Logger.helper";
 
 // WAL files are named `${transactionId}.wal.jsonl` (see WriteAheadLog.service.ts). The
 // suffix is what keeps this scan from matching the registry's own txn-meta.jsonl.
@@ -510,7 +511,11 @@ export default class Transaction {
         const logEntries = await wal.getLogEntries();
 
         if (txnMeta.status === 'COMMITTED' || txnMeta.status === 'PREPARING') {
-          await wal.redo();
+          const recoveryResult = await wal.redo();
+          if (!recoveryResult.status) {
+            Logger.error("Transaction recovery stopped because a WAL entry could not be safely replayed.");
+            return;
+          }
           if (logEntries.length > 0) {
             try {
               const operations: TransactionOperation[] = logEntries.map((e) => ({
@@ -528,7 +533,11 @@ export default class Transaction {
             }
           }
         } else {
-          await wal.undo();
+          const recoveryResult = await wal.undo();
+          if (!recoveryResult.status) {
+            Logger.error("Transaction recovery stopped because a WAL entry could not be safely rolled back.");
+            return;
+          }
           if (logEntries.length > 0) {
             try {
               // Roll back any uncommitted index mutations if partially committed before crash
