@@ -1,5 +1,5 @@
 {
-  "name": "AxioDB Dev (Node.js + TypeScript + Go)",
+  "name": "AxioDB Dev (Node.js + TypeScript)",
   "image": "mcr.microsoft.com/devcontainers/base:ubuntu-24.04",
   "features": {
     "ghcr.io/devcontainers/features/node:1": {
