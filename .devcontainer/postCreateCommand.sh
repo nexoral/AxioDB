@@ -53,9 +53,9 @@ npm run build
 # ---------------------------------------------------------------------------
 # 5. AI CLI tools (soft-fail so one outage doesn't break container creation)
 # ---------------------------------------------------------------------------
-log "Installing AI CLI tools (npm: codex, cline, github copilot)"
-npm install -g @openai/codex cline @github/copilot \
-  || warn "One or more npm AI CLIs failed — run: npm install -g @openai/codex cline @github/copilot"
+log "Installing AI CLI tools (npm: codex, github copilot)"
+npm install -g @openai/codex @github/copilot \
+  || warn "One or more npm AI CLIs failed — run: npm install -g @openai/codex @github/copilot"
 
 log "Installing Antigravity CLI (agy)"
 curl -fsSL https://antigravity.google/cli/install.sh | bash \
