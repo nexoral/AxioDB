@@ -105,6 +105,17 @@ export function readExportedDatabaseName(stagingDir: string): string {
   return databaseName;
 }
 
+export async function discardImportedTransactionState(databaseDir: string): Promise<void> {
+  for (const entry of await fs.promises.readdir(databaseDir, { withFileTypes: true })) {
+    if (entry.isDirectory()) {
+      await fs.promises.rm(path.join(databaseDir, entry.name, ".transactions"), {
+        recursive: true,
+        force: true,
+      });
+    }
+  }
+}
+
 /**
  * In-process registry of imports currently in flight, keyed by database name.
  *

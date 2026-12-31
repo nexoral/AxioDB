@@ -16,6 +16,7 @@ import {
   MAX_IMPORT_FILE_SIZE,
   readExportedDatabaseName,
   releaseImport,
+  discardImportedTransactionState,
 } from '../../../server/helper/databaseImport.helper';
 import { isReservedDatabaseName } from '../../../config/Keys/Permissions';
 import PathSanitizer from '../../../Helper/PathSanitizer.helper';
@@ -466,6 +467,7 @@ export default class DBHandler {
       }
 
       const source = path.join(stagingDir, databaseName);
+      await discardImportedTransactionState(source);
       try {
         await fs.promises.rename(source, destination);
       } catch (err: unknown) {

@@ -1,5 +1,6 @@
 import { createHash } from 'crypto';
 import { open as fsOpen } from 'fs/promises';
+import path from 'path';
 import {
   ErrorInterface,
   SuccessInterface,
@@ -10,6 +11,7 @@ import FolderManager from "../../engine/Filesystem/FolderManager";
 import Converter from "../../Helper/Converter.helper";
 import ResponseHelper from "../../Helper/response.helper";
 import { General } from "../../config/Keys/Keys";
+import PathSanitizer from "../../Helper/PathSanitizer.helper";
 
 export default class WriteAheadLog {
   private readonly walPath: string;
@@ -30,6 +32,10 @@ export default class WriteAheadLog {
     collectionPath: string,
     transactionId: string,
   ) {
+    if (!/^[a-zA-Z0-9_-]+$/.test(transactionId)) {
+      throw new Error("Invalid transaction ID");
+    }
+
     this.collectionPath = collectionPath;
     this.transactionDir = `${collectionPath}/.transactions`;
     this.walPath = `${this.transactionDir}/${transactionId}${General.WAL_File_EXT}`;
@@ -213,15 +219,16 @@ export default class WriteAheadLog {
   public async redo(): Promise<SuccessInterface | ErrorInterface> {
     try {
       const entries = await this.getLogEntries();
+      const filePaths = entries.map((entry) => this.getDocumentPath(entry.fileName));
 
-      for (const entry of entries) {
+      for (let i = 0; i < entries.length; i += 1) {
+        const entry = entries[i];
+        const filePath = filePaths[i];
         if (entry.operationType === 'INSERT' || entry.operationType === 'UPDATE') {
           if (entry.afterData) {
-            const filePath = `${this.collectionPath}/${entry.fileName}`;
             await this.FileManager.WriteFile(filePath, entry.afterData);
           }
         } else if (entry.operationType === 'DELETE') {
-          const filePath = `${this.collectionPath}/${entry.fileName}`;
           const fileExists = await this.FileManager.FileExists(filePath);
           if (fileExists.status) {
             await this.FileManager.DeleteFile(filePath);
@@ -238,19 +245,19 @@ export default class WriteAheadLog {
   public async undo(): Promise<SuccessInterface | ErrorInterface> {
     try {
       const entries = await this.getLogEntries();
+      const filePaths = entries.map((entry) => this.getDocumentPath(entry.fileName));
 
       for (let i = entries.length - 1; i >= 0; i--) {
         const entry = entries[i];
+        const filePath = filePaths[i];
 
         if (entry.operationType === 'INSERT') {
-          const filePath = `${this.collectionPath}/${entry.fileName}`;
           const fileExists = await this.FileManager.FileExists(filePath);
           if (fileExists.status) {
             await this.FileManager.DeleteFile(filePath);
           }
         } else if (entry.operationType === 'UPDATE' || entry.operationType === 'DELETE') {
           if (entry.beforeData) {
-            const filePath = `${this.collectionPath}/${entry.fileName}`;
             await this.FileManager.WriteFile(filePath, entry.beforeData);
           }
         }
@@ -276,5 +283,19 @@ export default class WriteAheadLog {
 
     const dataString = this.Converter.ToString(data);
     return createHash('sha256').update(dataString).digest('hex');
+  }
+
+  private getDocumentPath(fileName: string): string {
+    if (
+      !fileName.endsWith(General.DBMS_File_EXT) ||
+      fileName !== path.basename(fileName) ||
+      /[\\/]/.test(fileName)
+    ) {
+      throw new Error("Invalid WAL document filename");
+    }
+
+    const filePath = path.resolve(this.collectionPath, fileName);
+    PathSanitizer.ensureWithinFolder(this.collectionPath, filePath);
+    return filePath;
   }
 }

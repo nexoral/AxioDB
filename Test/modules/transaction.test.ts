@@ -1,4 +1,5 @@
 import * as fs from 'fs';
+import * as path from 'path';
 import TestRunner = require('../helpers/TestRunner');
 import { assert } from '../helpers/assertions';
 import { AxioDB } from '../../axiodb.js';
@@ -8,6 +9,7 @@ import TransactionRegistry from '../../lib/Services/Transaction/TransactionRegis
 import WriteAheadLog from '../../lib/Services/Transaction/WriteAheadLog.service.js';
 import TransactionController from '../../lib/server/controller/Transaction/Transaction.controller.js';
 import LockManager from '../../lib/Services/Transaction/LockManager.service.js';
+import type { WALEntry } from '../../lib/config/Interfaces/Transaction/transaction.interface.js';
 
 type DatabaseInstance = Awaited<ReturnType<AxioDB['createDB']>>;
 type CollectionInstance = Awaited<ReturnType<DatabaseInstance['createCollection']>>;
@@ -536,6 +538,28 @@ class TransactionTests extends TestRunner {
         startTime: new Date().toISOString(),
         lockedDocuments: [] as string[],
         isolationLevel: 'READ_COMMITTED' as const,
+      });
+
+      await this.test('WAL replay rejects file paths outside the collection', async () => {
+        const outsidePath = path.resolve(collectionPath, '..', 'outside.axiodb');
+        fs.writeFileSync(outsidePath, 'unchanged');
+        const wal = new WriteAheadLog(collectionPath, 'MALICIOUS');
+        await wal.createWAL();
+        const entry: WALEntry = {
+          transactionId: 'MALICIOUS',
+          timestamp: new Date().toISOString(),
+          operationType: 'UPDATE',
+          documentId: 'target',
+          fileName: '../outside.axiodb',
+          beforeData: 'original',
+          afterData: 'attacker-controlled',
+          checksum: '',
+        };
+        await wal.appendLog(entry);
+
+        const result = await wal.redo();
+        assert.isError(result);
+        assert.equal(fs.readFileSync(outsidePath, 'utf-8'), 'unchanged');
       });
 
       await this.test('Registry is JSONL - one parseable JSON object per line', async () => {

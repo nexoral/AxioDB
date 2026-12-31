@@ -7,9 +7,11 @@ import * as selfsigned from 'selfsigned';
 import TestRunner = require('../helpers/TestRunner');
 import { assert } from '../helpers/assertions';
 
-import { AxioDB, AxioDBCloud } from '../../axiodb.js';
+import { AxioDBCloud } from '../../axiodb.js';
+import { AxioDB } from '../../lib/Services/Indexation.operation.js';
 import { MessageFramer, MessageBuffer } from '../../lib/tcp/config/protocol';
 import { CommandType } from '../../lib/tcp/types/command.types';
+import createAxioDBTCPServer from '../../lib/tcp/config/server.js';
 
 const TCP_HOST = '127.0.0.1';
 const TCP_PORT = 27019;
@@ -111,6 +113,25 @@ class TcpTlsTests extends TestRunner {
 
   async runTests(): Promise<void> {
     await this.describe('TLS-encrypted TCP connection', async () => {
+      await this.test('Plaintext TCP cannot bind to a non-loopback interface', async () => {
+        if (!this.dbInstance) throw new Error('DB not initialized');
+        const previousHost = process.env.AXIODB_HOST;
+        process.env.AXIODB_HOST = '0.0.0.0';
+        let rejected = false;
+        try {
+          await createAxioDBTCPServer(this.dbInstance, 0, false);
+        } catch {
+          rejected = true;
+        } finally {
+          if (previousHost === undefined) {
+            delete process.env.AXIODB_HOST;
+          } else {
+            process.env.AXIODB_HOST = previousHost;
+          }
+        }
+        assert.ok(rejected, 'An unencrypted TCP listener must not bind to external interfaces');
+      });
+
       await this.test('a client with the matching CA connects and can perform CRUD over TLS', async () => {
         const client = new AxioDBCloud(`axiodb://${TCP_HOST}:${TCP_PORT}`, {
           tls: true,

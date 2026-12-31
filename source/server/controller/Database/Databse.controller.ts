@@ -21,6 +21,7 @@ import {
   InvalidExportError,
   readExportedDatabaseName,
   releaseImport,
+  discardImportedTransactionState,
 } from "../../helper/databaseImport.helper";
 import SafeErrorMessage from "../../../Helper/SafeErrorMessage.helper";
 import PathSanitizer from "../../../Helper/PathSanitizer.helper";
@@ -325,6 +326,8 @@ export default class DatabaseController {
       }
 
       const source = path.join(stagingDir, databaseName);
+      await discardImportedTransactionState(source);
+
       try {
         await fs.promises.rename(source, destination);
       } catch (error: unknown) {

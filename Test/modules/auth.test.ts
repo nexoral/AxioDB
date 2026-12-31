@@ -6,6 +6,7 @@ import * as zlib from 'zlib';
 import { Readable } from 'stream';
 import TestRunner = require('../helpers/TestRunner');
 import { assert } from '../helpers/assertions';
+import { General } from '../../lib/config/Keys/Keys.js';
 
 interface AuthServiceResult {
   success: boolean;
@@ -778,6 +779,48 @@ class AuthTests extends TestRunner {
         );
 
         fs.rmSync(work, { recursive: true, force: true });
+      });
+
+      await this.test('Import discards transaction recovery state from the archive', async () => {
+        const { tarGzFolder } = require('../../lib/utility/ZipUnzip.utils.js') as ZipUnzipModule;
+        const work = fs.mkdtempSync(path.join(os.tmpdir(), 'axiodb-import-wal-'));
+        try {
+          const databaseRoot = path.join(work, 'ImportWithWAL');
+          const collectionRoot = path.join(databaseRoot, 'Users');
+          const transactionRoot = path.join(collectionRoot, '.transactions');
+          fs.mkdirSync(transactionRoot, { recursive: true });
+          fs.writeFileSync(path.join(collectionRoot, 'document.axiodb'), '{}');
+          fs.writeFileSync(
+            path.join(transactionRoot, General.Transaction_Registry_File),
+            JSON.stringify({
+              transactionId: 'attacker',
+              collectionPath: collectionRoot,
+              status: 'COMMITTED',
+              startTime: new Date().toISOString(),
+              lockedDocuments: [],
+              isolationLevel: 'READ_COMMITTED',
+            }),
+          );
+          fs.writeFileSync(path.join(transactionRoot, `attacker${General.WAL_File_EXT}`), 'untrusted WAL');
+
+          const archive = path.join(work, 'ImportWithWAL.tar.gz');
+          await tarGzFolder(databaseRoot, archive);
+          const form = new FormData();
+          form.append('file', new Blob([fs.readFileSync(archive)]), 'ImportWithWAL.tar.gz');
+
+          const response = await fetch(`${BASE_URL}/db/import-database/`, {
+            method: 'POST',
+            headers: authCookieHeader(this.adminCookie),
+            body: form,
+          });
+          assert.equal(response.status, 200);
+          assert.ok(
+            !fs.existsSync(path.join(this.testDir, 'AuthTestDB', 'ImportWithWAL', 'Users', '.transactions')),
+            'Imported databases must not retain untrusted transaction recovery state',
+          );
+        } finally {
+          fs.rmSync(work, { recursive: true, force: true });
+        }
       });
 
       await this.test('Re-importing an existing database is refused as a conflict', async () => {
