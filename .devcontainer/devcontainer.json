@@ -7,9 +7,6 @@
     },
     "ghcr.io/devcontainers/features/go:1": {
       "version": "latest"
-    },
-    "ghcr.io/devcontainers/features/docker-outside-of-docker:1": {
-      "version": "latest"
     }
   },
   "hostRequirements": {
@@ -17,6 +14,9 @@
     "memory": "8gb",
     "storage": "32gb"
   },
+  "runArgs": [
+    "--cpus=2"
+  ],
   "forwardPorts": [
     27018,
     27019,
@@ -32,40 +32,25 @@
       "extensions": [
         "bradlc.vscode-tailwindcss",
         "christian-kohler.npm-intellisense",
-        "commandcode.commandcode-vscode",
         "dbaeumer.vscode-eslint",
-        "docker.docker",
         "eamodio.gitlens",
-        "github.codespaces",
         "github.github-vscode-theme",
-        "github.remotehub",
         "golang.go",
-        "hashicorp.terraform",
-        "mongodb.mongodb-vscode",
         "ms-azuretools.vscode-containers",
-        "ms-vscode-remote.remote-containers",
-        "ms-vscode-remote.remote-ssh",
-        "ms-vscode-remote.remote-ssh-edit",
-        "ms-vscode-remote.remote-explorer",
-        "ms-vscode-remote.remote-repositories",
-        "ms-vscode-remote.remote-server",
-        "ms-vscode.vscode-speech",
-        "ms-vsliveshare.vsliveshare",
-        "pkief.material-icon-theme",
         "redhat.vscode-yaml",
-        "tomoki1207.pdf",
         "vscode-icons-team.vscode-icons"
       ],
       "settings": {
         "terminal.integrated.enableMultiLinePasteWarning": false,
         "javascript.updateImportsOnFileMove.enabled": "always",
         "typescript.updateImportsOnFileMove.enabled": "always",
+        "typescript.tsserver.maxTsServerMemory": 512,
         "prettier.enable": true,
         "prettier.requireConfig": true,
         "prettier.disableLanguages": [],
         "git.suggestSmartCommit": false,
         "git.confirmSync": false,
-        "git.autofetch": true,
+        "git.autofetch": false,
         "git.replaceTagsWhenPull": true,
         "diffEditor.ignoreTrimWhitespace": false,
         "editor.formatOnSave": true,
@@ -74,6 +59,7 @@
         "editor.detectIndentation": false,
         "editor.multiCursorModifier": "ctrlCmd",
         "editor.accessibilitySupport": "off",
+        "editor.minimap.enabled": false,
         "editor.renderWhitespace": "all",
         "editor.fontFamily": "'Victor Mono', 'JetBrains Mono', monospace",
         "editor.fontLigatures": true,
@@ -82,9 +68,6 @@
         "editor.letterSpacing": 1.3,
         "editor.lineHeight": 24,
         "editor.cursorBlinking": "smooth",
-        "editor.unicodeHighlight.allowedCharacters": {
-          "️": true
-        },
         "editor.tokenColorCustomizations": {
           "[*Light*]": {
             "textMateRules": [
@@ -126,6 +109,25 @@
           }
         },
         "files.autoSave": "afterDelay",
+        "files.watcherExclude": {
+          "**/node_modules/**": true,
+          "**/lib/**": true,
+          "**/dist/**": true,
+          "**/.git/objects/**": true,
+          "**/.git/subtree-cache/**": true,
+          "**/graphify-out/**": true,
+          "**/axiodb/**": true
+        },
+        "search.exclude": {
+          "**/node_modules": true,
+          "**/lib": true,
+          "**/dist": true,
+          "**/graphify-out": true,
+          "**/axiodb": true
+        },
+        "extensions.autoUpdate": false,
+        "extensions.autoCheckUpdates": false,
+        "telemetry.telemetryLevel": "off",
         "workbench.iconTheme": "vscode-icons",
         "workbench.colorTheme": "GitHub Dark Colorblind (Beta)",
         "workbench.startupEditor": "none",
@@ -137,8 +139,7 @@
         "explorer.confirmDelete": false,
         "update.showReleaseNotes": false,
         "security.workspace.trust.untrustedFiles": "open",
-        "redhat.telemetry.enabled": true,
-        "database-client.autoSync": true,
+        "redhat.telemetry.enabled": false,
         "docker.extension.enableComposeLanguageServer": false,
         "docker.commands.attach": "${containerCommand} exec -it ${containerId} ${shellCommand}",
         "containers.commands.attach": "${containerCommand} exec -it ${containerId} ${shellCommand}",
@@ -178,7 +179,7 @@
           "editor.defaultFormatter": "vscode.html-language-features"
         },
         "[dockerfile]": {
-          "editor.defaultFormatter": "ms-azuretools.vscode-docker"
+          "editor.defaultFormatter": "ms-azuretools.vscode-containers"
         },
         "[dockercompose]": {
           "editor.insertSpaces": true,

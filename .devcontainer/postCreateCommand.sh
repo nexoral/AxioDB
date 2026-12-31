@@ -2,9 +2,9 @@
 # ============================================================================
 # AxioDB — Codespace / Dev Container bootstrap
 #
-# Installs the full toolchain (Node.js 24, Go, system packages, git config)
-# and then installs + builds every part of the monorepo:
-#   core (TS)  -> Document (Vite docs)  -> Electron  -> Go CLI
+# Uses Node.js 24 and Go provided by devcontainer.json features, configures
+# git defaults, installs/builds AxioDB core (TS), and installs AI CLI tools.
+# CLI (cli/), Docs (Document/), and Electron (electron/) are built on demand.
 # ============================================================================
 set -euo pipefail
 
@@ -12,12 +12,10 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
-RED='\033[0;31m'
 NC='\033[0m'
 
 log()  { printf "${GREEN}[postCreate]${NC} %s\n" "$*"; }
 warn() { printf "${YELLOW}[postCreate][warn]${NC} %s\n" "$*"; }
-die()  { printf "${RED}[postCreate][error]${NC} %s\n" "$*" >&2; exit 1; }
 
 # sudo is a no-op when running as root (remoteUser is root)
 if ! command -v sudo >/dev/null 2>&1; then
@@ -27,94 +25,49 @@ fi
 # ---------------------------------------------------------------------------
 # 1. System packages
 # ---------------------------------------------------------------------------
-log "Updating system packages"
+log "Installing minimal system packages"
 sudo apt-get update -y
 sudo apt-get install -y --no-install-recommends \
-  ca-certificates curl wget git jq unzip build-essential python3 python3-pip \
-  neofetch
+  ca-certificates curl wget git jq unzip
 
 # ---------------------------------------------------------------------------
-# 2. Node.js 24 (nvm on the universal image, Nodesource as fallback)
+# 2. Verify toolchains from devcontainer.json features
 # ---------------------------------------------------------------------------
-export NVM_DIR="${NVM_DIR:-$HOME/.nvm}"
-NVM_SH=""
-for candidate in "$NVM_DIR/nvm.sh" /usr/local/share/nvm/nvm.sh "$HOME/.nvm/nvm.sh"; do
-  if [ -s "$candidate" ]; then NVM_SH="$candidate"; break; fi
-done
-
-if [ -n "$NVM_SH" ]; then
-  log "Using nvm at $NVM_SH"
-  # shellcheck disable=SC1090
-  . "$NVM_SH"
-  nvm install 24 >/dev/null
-  nvm alias default 24 >/dev/null
-  nvm use 24 >/dev/null
-elif command -v node >/dev/null 2>&1 && [ "$(node -p 'process.versions.node.split(".")[0]')" -ge 24 ]; then
-  log "Node.js $(node -v) already satisfies the >=22 requirement"
-else
-  warn "nvm not found — installing Node.js 24 via Nodesource"
-  curl -fsSL https://deb.nodesource.com/setup_24.x | sudo -E bash -
-  sudo apt-get install -y nodejs
-fi
-
 log "Using Node $(node -v) + npm $(npm -v)"
+log "Using Go $(go version | awk '{print $3}')"
 
 # ---------------------------------------------------------------------------
-# 3. Go toolchain (used by the cli/ module)
-# ---------------------------------------------------------------------------
-if command -v go >/dev/null 2>&1; then
-  log "Using Go $(go version | awk '{print $3}')"
-else
-  warn "Go not found — installing latest via go.dev"
-  GO_TMP="$(mktemp -d)"
-  curl -fsSL https://go.dev/dl/$(curl -fsSL https://go.dev/VERSION?m=text).linux-amd64.tar.gz \
-    -o "$GO_TMP/go.tar.gz"
-  sudo rm -rf /usr/local/go
-  sudo tar -C /usr/local -xzf "$GO_TMP/go.tar.gz"
-  rm -rf "$GO_TMP"
-  export PATH="/usr/local/go/bin:$PATH"
-  log "Using Go $(go version | awk '{print $3}')"
-fi
-
-# ---------------------------------------------------------------------------
-# 4. Git defaults
+# 3. Git defaults
 # ---------------------------------------------------------------------------
 git config --global core.autocrlf input
 git config --global init.defaultBranch main
 
 # ---------------------------------------------------------------------------
-# 5. AxioDB core (TypeScript engine)
+# 4. AxioDB core (TypeScript engine)
 # ---------------------------------------------------------------------------
-log "Installing AxioDB core dependencies"
+log "Installing and building AxioDB core"
 cd "$REPO_ROOT"
-npm install --force
-npm run build
-npm run lint || warn "Core lint reported issues — fix before committing"
-
-# ---------------------------------------------------------------------------
-# 6. AxioDB CLI (Go)
-# ---------------------------------------------------------------------------
-log "Building the AxioDB Go CLI"
-cd "$REPO_ROOT/cli"
-export PATH="/usr/local/go/bin:$PATH"
-go mod download
-go build -o /usr/local/bin/axiodb .
-axiodb version || warn "CLI build succeeded but 'axiodb version' failed to run"
-
-# ---------------------------------------------------------------------------
-# 7. Documentation site (Vite + React, port 5173)
-# ---------------------------------------------------------------------------
-log "Installing + building the AxioDB Documentation site"
-cd "$REPO_ROOT/Document"
-npm install --force
+npm ci
 npm run build
 
 # ---------------------------------------------------------------------------
-# 8. Electron desktop GUI (downloads the Electron binary)
+# 5. AI CLI tools (soft-fail so one outage doesn't break container creation)
 # ---------------------------------------------------------------------------
-log "Installing the AxioDB Electron GUI"
-cd "$REPO_ROOT/electron"
-npm install --force || warn "Electron install incomplete — run 'cd electron && npm install --force'"
+log "Installing AI CLI tools (npm: codex, cline, github copilot)"
+npm install -g @openai/codex cline @github/copilot \
+  || warn "One or more npm AI CLIs failed — run: npm install -g @openai/codex cline @github/copilot"
+
+log "Installing Antigravity CLI (agy)"
+curl -fsSL https://antigravity.google/cli/install.sh | bash \
+  || warn "agy install failed — run manually"
+
+log "Installing Kiro CLI (kiro-cli)"
+curl -fsSL https://cli.kiro.dev/install | bash \
+  || warn "kiro-cli install failed — run manually"
+
+log "Installing OpenCode CLI (opencode)"
+curl -fsSL https://opencode.ai/v2/install | bash \
+  || warn "opencode install failed — run manually"
 
 # ---------------------------------------------------------------------------
 # Done
@@ -122,5 +75,7 @@ npm install --force || warn "Electron install incomplete — run 'cd electron &&
 log "AxioDB workspace is ready!"
 log "  Server : node -e \"const {AxioDB}=require('./lib/config/DB.js'); new AxioDB({HTTP:true})\""
 log "           -> HTTP API on port 27018, TCP on port 27019"
-log "  Docs   : cd Document && npm run dev               -> port 5173"
-log "  CLI    : axiodb --help"
+log "  Docs   : cd Document && npm install && npm run dev  -> port 5173 (on demand)"
+log "  GUI    : cd electron && npm install                 (on demand)"
+log "  CLI    : cd cli && go build -o /usr/local/bin/axiodb . (on demand)"
+log "  AI     : agy | codex | kiro-cli | opencode | cline | copilot"
