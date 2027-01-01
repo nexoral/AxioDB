@@ -12,7 +12,7 @@ Global rules live in [../AGENTS.md](../AGENTS.md). This file only adds `Scripts/
 * **`versionController.sh`** — Interactive/automated version synchronization engine across all 15 targets
 * **`BinBuilder.sh`** — Cross-compiles Go CLI binaries for 12 target platforms (`linux`, `darwin`, `windows`)
 * **`PackageBuilder.sh`** — Wraps Linux binaries into `.deb`/`.rpm` distribution packages via xpack
-* **`AiGraphBuilder.sh`** — Installs graphify (pipx-first) and rebuilds the codebase AST knowledge graph
+* **`InstallAiTools.sh`** — Installs OpenSpec and/or Graphify, then can optionally build the codebase AST knowledge graph
 * **`setup.sh`** — Developer environment setup script configuring `.git/hooks/pre-commit`
 </directory_map>
 
@@ -22,7 +22,7 @@ Global rules live in [../AGENTS.md](../AGENTS.md). This file only adds `Scripts/
 * Fetches remote `package.json`, compares with local, prompts for a new (higher) semver, then rewrites every versioned file.
 * Targets (interactive menu): `root`, `cli`, `electron`, `document`, `docker`, `skill`, `email`; **`root` also syncs `CONTRIBUTING.md`** (not separately selectable).
 * Defaults to **all** targets (empty input, `a`, or `all`).
-* On an all-targets run it also runs the post-bump pipeline: `cd Document && npm run build` (regenerates sitemap/llms/openapi/feed/markdown) and, only if graphify is installed **and** `graphify-out/` exists, rebuilds the graph. It never installs graphify or creates a graph — that is `AiGraphBuilder.sh`'s job.
+* On an all-targets run it also runs the post-bump pipeline: `cd Document && npm run build` (regenerates sitemap/llms/openapi/feed/markdown) and, only if graphify is installed **and** `graphify-out/` exists, rebuilds the graph. It never installs graphify or creates a graph — that is `InstallAiTools.sh`'s job.
 * Non-interactive: `./Scripts/versionController.sh <version>`.
 
 Full target → file map (each sed is the authoritative location):
@@ -41,16 +41,17 @@ Full target → file map (each sed is the authoritative location):
 </version_controller_details>
 
 <graph_builder_details>
-## AiGraphBuilder.sh
+## InstallAiTools.sh
 
-Standalone helper for the optional graphify graph (`AGENTS.md` → "Graphify (optional)") and the first-time installer/creator that `versionController.sh` deliberately is not — that step only rebuilds a graph that already exists.
+Single entry point for the OpenSpec CLI, Graphify CLI, and the optional Graphify code graph. The menu offers OpenSpec, Graphify, or both. When Graphify is selected, it verifies or installs the CLI and then offers to build or rebuild `graphify-out/graph.json`.
 
-* Prints machine OS/arch/distro/shell, then resolves the Python interpreter — the shebang of an existing `graphify` first (covers pipx/venv), then `python3`, then `python` — and reports its version.
-* Three states: graphify missing → offer to install, then ask to build; graphify present → ask to build; `graphify-out/graph.json` present → say so, then ask to rebuild.
-* Installs **pipx-first** (`graphifyy` on PyPI exposes the `graphify` command): pipx itself via apt → brew → `pip install --user`, with `--break-system-packages` only as a last resort (PEP 668 externally-managed environments). Falls back to the pipx venv interpreter when the console script is not on `PATH` yet.
+* Prints machine OS/arch/distro/shell, then resolves Python 3.10+ — the shebang of an existing `graphify` first (covers pipx/venv), then `python3`, then `python` — and reports its version. Graphify's current `graphifyy` package requires Python 3.10+.
+* Installs **pipx-first** (`graphifyy` on PyPI exposes the `graphify` command): pipx itself via apt → brew → a private venv under `~/.local/share/axiodb-pipx`; it does not bypass externally managed Python protections. Falls back to the pipx venv interpreter when the console script is not on `PATH` yet.
+* Verifies both the Python module and the `graphify --help` CLI before reporting success.
 * Builds with `graphify.watch._rebuild_code(Path('.'))` — AST-only, no LLM — writing `graphify-out/graph.json` + `GRAPH_REPORT.md`.
 * Handles no-Python (OS-specific hint, exit 1) and Python-2-only hosts.
-* Every prompt defaults to **No**: nothing is installed and no graph is written without an explicit `y`.
+* Interactive graph creation/rebuild prompts default to **No**. For agents, `InstallAiTools.sh 1|2|3` selects OpenSpec, Graphify, or both without a menu prompt; `--build-graph` opts into graph creation/rebuild, while command-line installs otherwise skip it.
+* A failed OpenSpec step does not prevent the selected Graphify step from running; failures preserve package-manager output and produce a non-zero final status.
 </graph_builder_details>
 
 <hard_rules>
@@ -62,7 +63,7 @@ Standalone helper for the optional graphify graph (`AGENTS.md` → "Graphify (op
 * `BinBuilder.sh` injects the version via `-ldflags -X github.com/nexoral/axiodb-cli/cmd.cliVersion`; keep the package path in sync with `cli/`.
 * Scripts must be idempotent and fail fast (`set -e`), and must not leave half-synced state.
 * `setup.sh` is also run by npm's postinstall; it exits cleanly when `.git` is absent.
-* Any graphify step (here and in `AiGraphBuilder.sh`) must stay gated on an install/presence check — never assume graphify exists.
+* Any graphify step in `versionController.sh` or `InstallAiTools.sh` must stay gated on an install/presence check — never assume graphify exists.
 </hard_rules>
 
 <commands>
@@ -72,7 +73,10 @@ Standalone helper for the optional graphify graph (`AGENTS.md` → "Graphify (op
 ./Scripts/versionController.sh          # interactive: pick version + targets
 ./Scripts/versionController.sh 22.22.0  # non-interactive, all targets
 ./Scripts/BinBuilder.sh                 # build CLI binaries
-./Scripts/AiGraphBuilder.sh             # install graphify + optionally build the code graph
+./Scripts/InstallAiTools.sh             # choose OpenSpec, Graphify, or both; optionally build graph
+./Scripts/InstallAiTools.sh 2           # agent-friendly Graphify install, no prompt
+./Scripts/InstallAiTools.sh 3           # agent-friendly install of both tools
+./Scripts/InstallAiTools.sh 3 --build-graph # also build/rebuild the code graph
 ./Scripts/setup.sh                      # install pre-commit hook
 ```
 </commands>
@@ -84,5 +88,6 @@ Standalone helper for the optional graphify graph (`AGENTS.md` → "Graphify (op
 - [ ] Any new versioned file wired into the correct `sync_*` function
 - [ ] `versionController.sh` maps still match the root 15-place version list
 - [ ] Destructive steps (branch/remote operations) are not added without asking the user
-- [ ] `AiGraphBuilder.sh` still gates install + build behind an explicit `y`
+- [ ] `InstallAiTools.sh` attempts every selected tool and reports all failures
+- [ ] Command-line selections run without the menu prompt; graph creation requires `--build-graph` or interactive confirmation
 </done_checklist>

@@ -192,6 +192,8 @@ All surfaces default to on, seeded with an `admin` account. See [Docker/README.m
 
 Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
 
+Project maintainers can run `./Scripts/InstallAiTools.sh` and choose OpenSpec, Graphify, or both. Agents can pass a choice directly: `./Scripts/InstallAiTools.sh 2` installs Graphify, while `./Scripts/InstallAiTools.sh 3` installs both tools without stopping at the menu. Graphify requires Python 3.10 or newer. Add `--build-graph` to a Graphify or All selection to build or rebuild this repository's code graph; without that flag, command-line use installs tools only.
+
 Security issues: report privately through [GitHub Security Advisories](https://github.com/nexoral/AxioDB/security/advisories/new). Policy details in [SECURITY.md](SECURITY.md).
 
 Released under the [MIT License](LICENSE). Author: Ankan Saha.

@@ -84,6 +84,10 @@ npm run node-test          # all 14
 npm run node-test <suite>  # see Rules 2
 npm run lint               # ESLint
 cd Document && npm run dev # docs 5173
+./Scripts/InstallAiTools.sh        # interactive: choose OpenSpec, Graphify, or both
+./Scripts/InstallAiTools.sh 2      # agent-friendly: Graphify CLI, no prompts
+./Scripts/InstallAiTools.sh 3      # agent-friendly: install both, no prompts
+./Scripts/InstallAiTools.sh 3 --build-graph # also build/rebuild Graphify output
 ```
 
 Workflows: Core features fan out to HTTP (27018), TCP (27019), and Client Proxies. Call chain details in `source/AGENTS.md`.
